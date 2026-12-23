@@ -155,8 +155,43 @@ Các lớp giao diện không được tự ý thay đổi dữ liệu miền ng
 
 ## 10. Rủi ro và câu hỏi cần chốt
 
-- Cần chốt giao thức discovery: file local, plugin Qt, service nội bộ hay nguồn mạng.
-- Cần chốt định dạng schema và versioning của Component.
-- Cần chốt mô hình thread cho việc tải catalog và thực thi Component.
-- Cần chốt chính sách khi Component đang được sử dụng trong Graph nhưng bị gỡ khỏi catalog.
-- Cần chốt hợp đồng payload và quy tắc xử lý khi output key bị trùng tên.
+Phần này liệt kê các quyết định kiến trúc chưa được chốt. Mỗi mục nêu rõ phạm vi cần quyết định, rủi ro nếu không có quy định và hướng giải pháp cần đánh giá.
+
+### 10.1. Giao thức discovery Component
+
+- **Nội dung cần quyết định:** xác định cách Core runtime tìm và nạp catalog/metadata của Component.
+- **Các phương án:**
+  - **File local:** đọc catalog từ một hoặc nhiều file được cấu hình. Dễ triển khai và kiểm thử, phù hợp MVP nhưng cần quy định format, vị trí file và cơ chế reload.
+  - **Qt plugin:** Component được đóng gói thành plugin Qt. Tích hợp tự nhiên với C++ nhưng phải quản lý ABI, dependency và vòng đời plugin.
+  - **Service nội bộ:** một service cung cấp catalog qua API. Phù hợp khi catalog cần cập nhật động nhưng làm tăng thành phần vận hành.
+  - **Nguồn mạng:** lấy catalog từ endpoint bên ngoài. Linh hoạt nhưng cần xử lý network failure, bảo mật, cache và version compatibility.
+- **Rủi ro:** catalog không nhất quán giữa Editor và Core runtime, Component không được tìm thấy hoặc cập nhật làm hỏng Graph đang mở.
+- **Câu hỏi cần chốt:** MVP dùng một nguồn local hay cho phép nhiều nguồn; ai là nguồn sự thật của catalog; cập nhật có cần atomic và rollback hay không.
+
+### 10.2. Định dạng schema và versioning của Component
+
+- **Nội dung cần quyết định:** xác định format metadata, input/output port, property schema, default value, constraint và phiên bản của Component.
+- **Yêu cầu tối thiểu:** schema phải mô tả được dữ liệu để Palette, PropertyPanel, validation và runtime dùng chung; mỗi Component cần có định danh ổn định và version rõ ràng.
+- **Rủi ro:** Editor hiển thị sai form, Graph cũ không mở được hoặc Core runtime không hiểu cấu hình do schema thay đổi.
+- **Câu hỏi cần chốt:** dùng protobuf, JSON hay kết hợp; version theo Component hay theo schema chung; chính sách tương thích khi nâng cấp hoặc loại bỏ field.
+
+### 10.3. Mô hình thread khi tải catalog và thực thi Component
+
+- **Nội dung cần quyết định:** xác định thread/process nào thực hiện discovery, validation, xử lý command, callback và handler của Component.
+- **Định hướng:** không thực hiện thao tác I/O, tải plugin, xử lý catalog hoặc Component handler nặng trên UI thread. Các thao tác runtime phải không làm treo Editor; gRPC callback cần chuyển dữ liệu về thread phù hợp trước khi cập nhật QML.
+- **Rủi ro:** deadlock, race condition, truy cập QObject sai thread, UI bị treo hoặc handler này ảnh hưởng handler khác.
+- **Câu hỏi cần chốt:** dùng QThread/worker pool hay tách process; mỗi Component có thread riêng hay dùng pool; quy tắc hủy, timeout và cô lập lỗi.
+
+### 10.4. Component bị gỡ khỏi catalog khi đang được dùng
+
+- **Nội dung cần quyết định:** xác định hành vi khi một Component đang tồn tại trong Graph nhưng không còn trong catalog hiện tại.
+- **Định hướng an toàn:** không xóa tự động Component khỏi Graph. Đánh dấu Component là `missing`/`unavailable`, tạo diagnostic và chặn validation hoặc execution cho đến khi Component được khôi phục hoặc người dùng thay thế.
+- **Rủi ro:** mất cấu hình người dùng, Graph đang chạy dùng implementation không xác định hoặc Editor và Core runtime có trạng thái khác nhau.
+- **Câu hỏi cần chốt:** có cho phép mở/lưu Graph thiếu Component hay không; có giữ metadata/schema cuối cùng để hiển thị hay không; runtime đang chạy có được tiếp tục hay phải dừng.
+
+### 10.5. Hợp đồng payload và output key trùng tên
+
+- **Nội dung cần quyết định:** xác định kiểu dữ liệu, encoding, nullability, kích thước, ownership và quy tắc truyền payload qua Connection; đồng thời xác định phạm vi định danh của output key.
+- **Định hướng:** output key phải duy nhất trong phạm vi một Component và Connection phải tham chiếu bằng định danh ổn định, không chỉ dựa vào label hiển thị. Payload cần có type/schema rõ ràng và được validation trước khi chạy.
+- **Rủi ro:** dữ liệu bị ghi đè hoặc nối nhầm cổng, lỗi runtime do sai kiểu, payload quá lớn làm nghẽn stream hoặc không tương thích giữa phiên bản Component.
+- **Câu hỏi cần chốt:** trùng key là lỗi hay cho phép namespace; có hỗ trợ conversion type hay không; giới hạn payload và chính sách xử lý message không hợp lệ là gì.
