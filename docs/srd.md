@@ -16,8 +16,8 @@ Component Map Editor là một bộ thư viện Qt C++/QML dùng để xây dự
 
 Bộ thư viện được tách thành hai thành phần:
 
-- **Core runtime:** thư viện xử lý Graph, quản lý lifecycle thực thi, validation ở tầng runtime và cung cấp đầy đủ cơ chế giao tiếp với Editor để trao đổi mô hình, lệnh điều khiển, trạng thái, diagnostic và dữ liệu quan sát. Giao tiếp giữa các thành phần phải sử dụng thông điệp được định nghĩa bằng Protocol Buffers (protobuf).
-- **Editor:** thư viện chứa các module QML chính để tích hợp giao diện chỉnh sửa Graph. Editor chỉ chịu trách nhiệm chỉnh sửa và validate Graph; phần thực thi có thể chạy trên một tiến trình nền khác, trong khi Editor vẫn có thể kết nối và theo dõi trạng thái thực thi tại bất kỳ thời điểm nào. Editor sử dụng các message protobuf để giao tiếp với Core runtime.
+- **Core runtime:** thư viện xử lý Graph, quản lý lifecycle thực thi, validation ở tầng runtime và cung cấp gRPC service hợp nhất `RuntimeService` để giao tiếp với Editor. Contract gRPC và message sử dụng Protocol Buffers (protobuf).
+- **Editor:** thư viện chứa các module QML chính để tích hợp giao diện chỉnh sửa Graph. Editor chỉ chịu trách nhiệm chỉnh sửa và validate Graph; phần thực thi có thể chạy trên một tiến trình nền khác. Editor sử dụng `RuntimeService` để gửi command và nhận event trạng thái qua server streaming, đồng thời có thể kết nối lại để theo dõi runtime.
 
 Dự án phải kèm theo một example có tên `customize_example` để chứng minh cách ứng dụng Qt tích hợp và tùy biến các QML module của thư viện.
 
@@ -55,8 +55,9 @@ Thư viện cung cấp:
 - Discovery Component tại runtime, cập nhật danh mục và thông báo thay đổi.
 - Kiểm tra tính hợp lệ của Graph trước khi chạy.
 - Lưu/đọc mô hình Graph qua API của thư viện.
-- Core runtime xử lý Graph và giao tiếp với Editor qua API/giao thức công khai dựa trên protobuf.
-- Bộ protobuf schema và mã nguồn được sinh phải định nghĩa hợp đồng giao tiếp cho Graph, command, trạng thái, diagnostic, catalog và dữ liệu quan sát.
+- Core runtime xử lý Graph và giao tiếp với Editor qua gRPC service hợp nhất `RuntimeService`, với contract được định nghĩa bằng protobuf.
+- Bộ protobuf schema và mã nguồn được sinh phải định nghĩa hợp đồng giao tiếp cho Graph, command, trạng thái, diagnostic, catalog, snapshot và dữ liệu quan sát.
+- Các RPC điều khiển và truy vấn dùng request/response; Core runtime cung cấp server-streaming event để Editor theo dõi cập nhật gần realtime.
 - Editor cung cấp các module QML chính cho chỉnh sửa, validate và theo dõi runtime.
 - Khả năng thực thi runtime trên tiến trình nền khác và kết nối lại để theo dõi.
 - API C++/QML cho ứng dụng Qt tích hợp.
@@ -77,7 +78,7 @@ Thư viện cung cấp:
 - **Nhà phát triển ứng dụng tích hợp:** nhúng module QML/C++ vào ứng dụng Qt lớn hơn, đăng ký Component và kết nối runtime.
 - **Nhà phát triển Component:** cung cấp metadata, schema thuộc tính, cổng vào/ra và handler thực thi.
 - **Ứng dụng chủ:** cấp lifecycle, cấu hình môi trường và chính sách tải Component cho thư viện.
-- **Runtime:** cung cấp catalog Component, thực thi Component, trạng thái và dữ liệu đầu ra thông qua các message protobuf.
+- **Runtime:** cung cấp catalog Component, thực thi Component, trạng thái và dữ liệu đầu ra thông qua `RuntimeService` và các message protobuf.
 
 ## 6. Kiến trúc mức cao
 
@@ -95,7 +96,7 @@ Thư viện cung cấp:
        │    ├── Validation client
        │    └── Runtime monitoring client
        │             │
-       │             └── Kênh giao tiếp Editor ↔ Core runtime (protobuf)
+       │             └── gRPC RuntimeService (protobuf, server-streaming event)
        │
        └── Core runtime library
             ├── Graph model/controller
@@ -119,7 +120,11 @@ Các lớp giao diện không được tự ý thay đổi dữ liệu miền ng
 - **An toàn khi cập nhật:** catalog mới chỉ được công bố sau khi kiểm tra hợp lệ; catalog đang hoạt động không bị mất khi bản cập nhật lỗi.
 - **Có thể quan sát:** trạng thái, lỗi, cảnh báo và lý do từ chối phải có thể truy vấn từ C++ và hiển thị trong QML.
 - **Mở rộng độc lập:** bổ sung Component không yêu cầu sửa GraphCanvas, Palette hoặc PropertyPanel.
-- **Hợp đồng protobuf:** mọi giao tiếp giữa Editor, Core runtime và các tiến trình liên quan phải dùng message protobuf có schema versioned, tương thích ngược trong phạm vi phiên bản được hỗ trợ và có cơ chế xử lý message không nhận diện.
+- **Hợp đồng protobuf:** mọi giao tiếp giữa Editor, Core runtime và các tiến trình liên quan phải dùng protobuf schema versioned, tương thích ngược trong phạm vi phiên bản được hỗ trợ và có cơ chế xử lý message không nhận diện.
+- **gRPC thống nhất:** giao tiếp dùng một service hợp nhất `RuntimeService`; RPC điều khiển/truy vấn dùng request/response, còn cập nhật runtime dùng server-streaming event.
+- **Kết nối lại:** sau khi mất kết nối, Editor lấy snapshot đầy đủ của runtime rồi tiếp tục nhận các event mới; không yêu cầu replay lịch sử event.
+- **Phạm vi transport:** phiên bản đầu dùng gRPC qua Local TCP trên loopback để hỗ trợ Core runtime khác tiến trình.
+- **Bảo vệ endpoint:** phiên bản đầu không yêu cầu xác thực; Core runtime chỉ lắng nghe trên loopback.
 
 ## 8. Tiêu chí chấp nhận cấp sản phẩm
 
@@ -133,13 +138,17 @@ Các lớp giao diện không được tự ý thay đổi dữ liệu miền ng
 8. Khi cập nhật catalog thất bại, catalog hợp lệ trước đó vẫn được sử dụng.
 9. Dự án build được example `customize_example`; example này sử dụng được các QML module của Editor và minh họa ít nhất một điểm tùy biến.
 10. Core runtime có thể chạy độc lập với Editor, kể cả trên tiến trình khác; Editor có thể kết nối, gửi lệnh và nhận trạng thái/diagnostic khi runtime đang chạy hoặc sau khi kết nối lại.
-11. Các thành phần trao đổi thành công Graph, command, trạng thái, diagnostic, catalog và dữ liệu quan sát thông qua các message protobuf theo schema đã công bố.
+11. Editor và Core runtime giao tiếp qua gRPC `RuntimeService` trên Local TCP loopback; các thành phần trao đổi Graph, command, trạng thái, diagnostic, catalog và dữ liệu quan sát thông qua protobuf schema đã công bố.
+12. Editor nhận được event runtime qua server streaming và sau khi reconnect có thể lấy snapshot đầy đủ rồi tiếp tục nhận event mới.
+13. Core runtime chỉ bind loopback và không yêu cầu xác thực trong phiên bản đầu.
 
 ## 9. Ràng buộc kỹ thuật
 
 - Qt 6 và QML là nền tảng giao diện chính.
 - C++ là nền tảng của model, service, registry và runtime adapter.
 - Protocol Buffers là định dạng bắt buộc để tuần tự hóa và truyền thông giữa Editor, Core runtime và các tiến trình liên quan; protobuf schema phải được quản lý version và mã nguồn C++ tương ứng được sinh trong quá trình build.
+- gRPC là transport/RPC bắt buộc giữa Editor và Core runtime; phiên bản đầu sử dụng Local TCP trên loopback.
+- Contract phải cung cấp một `RuntimeService` hợp nhất, gồm RPC request/response cho command và truy vấn, RPC lấy snapshot, cùng server-streaming RPC cho event runtime.
 - Thư viện phải có thể build và được sử dụng như một module trong ứng dụng Qt khác.
 - API công khai cần có tài liệu và kiểm thử tự động tương ứng.
 - Thiết kế không được buộc ứng dụng tích hợp phải sử dụng Qt Widgets.
