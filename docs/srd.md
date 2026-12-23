@@ -1,0 +1,149 @@
+# Software Requirements Document (SRD)
+
+## 1. Thông tin tài liệu
+
+| Mục | Nội dung |
+|---|---|
+| Tên dự án | Component Map Editor |
+| Loại sản phẩm | Thư viện Qt C++/QML có khả năng tích hợp |
+| Phiên bản phạm vi | MVP và kiến trúc mở rộng |
+| Trạng thái | Draft |
+| Ngôn ngữ tài liệu | Tiếng Việt |
+
+## 2. Tổng quan
+
+Component Map Editor là một bộ thư viện Qt C++/QML dùng để xây dựng, chỉnh sửa, cấu hình và theo dõi các đồ thị gồm nhiều Component. Thư viện được thiết kế để nhúng vào các ứng dụng Qt lớn hơn, không phụ thuộc vào một ứng dụng độc lập cụ thể.
+
+Bộ thư viện được tách thành hai thành phần:
+
+- **Core runtime:** thư viện xử lý Graph, quản lý lifecycle thực thi, validation ở tầng runtime và cung cấp đầy đủ cơ chế giao tiếp với Editor để trao đổi mô hình, lệnh điều khiển, trạng thái, diagnostic và dữ liệu quan sát.
+- **Editor:** thư viện chứa các module QML chính để tích hợp giao diện chỉnh sửa Graph. Editor chỉ chịu trách nhiệm chỉnh sửa và validate Graph; phần thực thi có thể chạy trên một tiến trình nền khác, trong khi Editor vẫn có thể kết nối và theo dõi trạng thái thực thi tại bất kỳ thời điểm nào.
+
+Dự án phải kèm theo một example có tên `customize_example` để chứng minh cách ứng dụng Qt tích hợp và tùy biến các QML module của thư viện.
+
+Thư viện cung cấp:
+
+- GraphCanvas dạng lưới tọa độ để hiển thị và thao tác với Graph.
+- Component và Connection để xây dựng topology xử lý.
+- PropertyPanel để xem và chỉnh sửa cấu hình Component.
+- Palette để tra cứu, chọn và thêm Component bằng click hoặc kéo thả.
+- ExecutionPanel để điều khiển quá trình chạy/dừng Graph và quan sát trạng thái.
+- Cơ chế liên kết dữ liệu đầu ra của Component nguồn với thuộc tính của Component đích.
+- Cơ chế discovery và cập nhật danh mục Component tại runtime khi chương trình đang chạy.
+- API C++ và QML ổn định để ứng dụng tích hợp có thể mở rộng giao diện, Component và hành vi thực thi.
+
+## 3. Mục tiêu sản phẩm
+
+1. Cho phép người dùng tạo Graph trực quan bằng cách thêm Component và nối các Component.
+2. Cho phép cấu hình Component bằng biểu mẫu được sinh từ schema.
+3. Cho phép truyền dữ liệu giữa các Component qua Connection trong quá trình thực thi.
+4. Hỗ trợ chọn một key đầu ra của Component nguồn để cấu hình cho thuộc tính của Component đích.
+5. Cho phép ứng dụng tích hợp cập nhật danh mục và metadata Component mà không cần khởi động lại.
+6. Tách biệt core runtime, editor, mô hình Graph, giao diện QML và runtime execution để dễ kiểm thử, mở rộng và tái sử dụng.
+7. Cho phép core runtime thực thi độc lập với Editor, kể cả trên một tiến trình nền khác, và cung cấp giao tiếp hai chiều để Editor kết nối, điều khiển và theo dõi runtime bất kỳ lúc nào.
+8. Cung cấp trạng thái và lỗi đủ rõ để người dùng biết Graph đang dừng, khởi động, chạy, dừng hoặc lỗi.
+
+## 4. Phạm vi
+
+### 4.1. Trong phạm vi
+
+- Mô hình Graph, Component, Connection và cấu hình Component.
+- Hiển thị lưới, pan, zoom in/out, chọn, di chuyển và tạo/xóa Connection.
+- Palette và cơ chế nạp danh mục Component.
+- PropertyPanel dựa trên schema và dữ liệu đầu ra của Graph.
+- ExecutionPanel và lifecycle điều khiển Graph.
+- Discovery Component tại runtime, cập nhật danh mục và thông báo thay đổi.
+- Kiểm tra tính hợp lệ của Graph trước khi chạy.
+- Lưu/đọc mô hình Graph qua API của thư viện.
+- Core runtime xử lý Graph và giao tiếp với Editor qua API/giao thức công khai.
+- Editor cung cấp các module QML chính cho chỉnh sửa, validate và theo dõi runtime.
+- Khả năng thực thi runtime trên tiến trình nền khác và kết nối lại để theo dõi.
+- API C++/QML cho ứng dụng Qt tích hợp.
+- Example `customize_example` minh họa cách sử dụng và tùy biến QML module.
+
+### 4.2. Ngoài phạm vi ban đầu
+
+- Một IDE hoàn chỉnh độc lập với hệ thống dự án riêng.
+- Định nghĩa business logic cụ thể cho mọi Component.
+- Bắt buộc Editor phải nằm cùng tiến trình với core runtime.
+- Hệ thống tài khoản, phân quyền người dùng và máy chủ quản lý Component.
+- Đồng bộ chỉnh sửa Graph nhiều người dùng theo thời gian thực.
+- Triển khai runtime phân tán bắt buộc qua mạng.
+
+## 5. Người dùng và hệ thống liên quan
+
+- **Người dùng cuối:** xây dựng Graph, cấu hình Component, chạy/dừng và theo dõi Graph.
+- **Nhà phát triển ứng dụng tích hợp:** nhúng module QML/C++ vào ứng dụng Qt lớn hơn, đăng ký Component và kết nối runtime.
+- **Nhà phát triển Component:** cung cấp metadata, schema thuộc tính, cổng vào/ra và handler thực thi.
+- **Ứng dụng chủ:** cấp lifecycle, cấu hình môi trường và chính sách tải Component cho thư viện.
+- **Runtime:** cung cấp catalog Component, thực thi Component, trạng thái và dữ liệu đầu ra.
+
+## 6. Kiến trúc mức cao
+
+```text
+Ứng dụng Qt chủ
+       │
+       ├── QML API
+       │    ├── GraphCanvas
+       │    ├── Palette
+       │    ├── PropertyPanel
+       │    └── ExecutionPanel
+       │
+       ├── Editor library
+       │    ├── QML modules chỉnh sửa Graph
+       │    ├── Validation client
+       │    └── Runtime monitoring client
+       │             │
+       │             └── Kênh giao tiếp Editor ↔ Core runtime
+       │
+       └── Core runtime library
+            ├── Graph model/controller
+            ├── Component catalog/discovery
+            ├── Schema và validation
+            ├── Persistence
+            ├── Runtime execution service
+            └── Runtime communication API
+                         │
+                         └── Component handlers / execution process
+```
+
+Các lớp giao diện không được tự ý thay đổi dữ liệu miền ngoài mutation API được công bố. Catalog và schema là nguồn dữ liệu dùng chung cho Palette, PropertyPanel, validation và runtime.
+
+## 7. Nguyên tắc thiết kế
+
+- **Tích hợp được:** thư viện phải có API rõ ràng và không yêu cầu ứng dụng chủ phụ thuộc vào implementation nội bộ.
+- **Runtime-driven:** metadata và danh sách Component có thể được tải/cập nhật trong lúc ứng dụng đang chạy.
+- **Schema-driven:** PropertyPanel không hard-code từng loại Component; form được dựng từ schema.
+- **Deterministic:** cùng Graph, cùng catalog và cùng cấu hình phải cho kết quả validation nhất quán.
+- **An toàn khi cập nhật:** catalog mới chỉ được công bố sau khi kiểm tra hợp lệ; catalog đang hoạt động không bị mất khi bản cập nhật lỗi.
+- **Có thể quan sát:** trạng thái, lỗi, cảnh báo và lý do từ chối phải có thể truy vấn từ C++ và hiển thị trong QML.
+- **Mở rộng độc lập:** bổ sung Component không yêu cầu sửa GraphCanvas, Palette hoặc PropertyPanel.
+
+## 8. Tiêu chí chấp nhận cấp sản phẩm
+
+1. Ứng dụng Qt tích hợp có thể tạo Graph, thêm tối thiểu một Component, tạo Connection và lưu Graph.
+2. Người dùng có thể pan và zoom GraphCanvas mà không làm thay đổi tọa độ logic của Component.
+3. PropertyPanel hiển thị đúng schema của Component được chọn và lưu được giá trị hợp lệ.
+4. Khi Component nguồn có output key, PropertyPanel của Component đích có thể hiển thị key đó trong danh sách lựa chọn nếu Connection phù hợp.
+5. Graph không hợp lệ không thể bắt đầu chạy và hiển thị được ít nhất một diagnostic có nguyên nhân.
+6. ExecutionPanel phản ánh đúng các trạng thái dừng, khởi động, chạy, đang dừng và lỗi.
+7. Component được thêm vào catalog khi chương trình đang chạy xuất hiện trong Palette mà không cần khởi động lại ứng dụng.
+8. Khi cập nhật catalog thất bại, catalog hợp lệ trước đó vẫn được sử dụng.
+9. Dự án build được example `customize_example`; example này sử dụng được các QML module của Editor và minh họa ít nhất một điểm tùy biến.
+10. Core runtime có thể chạy độc lập với Editor, kể cả trên tiến trình khác; Editor có thể kết nối, gửi lệnh và nhận trạng thái/diagnostic khi runtime đang chạy hoặc sau khi kết nối lại.
+
+## 9. Ràng buộc kỹ thuật
+
+- Qt 6 và QML là nền tảng giao diện chính.
+- C++ là nền tảng của model, service, registry và runtime adapter.
+- Thư viện phải có thể build và được sử dụng như một module trong ứng dụng Qt khác.
+- API công khai cần có tài liệu và kiểm thử tự động tương ứng.
+- Thiết kế không được buộc ứng dụng tích hợp phải sử dụng Qt Widgets.
+
+## 10. Rủi ro và câu hỏi cần chốt
+
+- Cần chốt giao thức discovery: file local, plugin Qt, service nội bộ hay nguồn mạng.
+- Cần chốt định dạng schema và versioning của Component.
+- Cần chốt mô hình thread cho việc tải catalog và thực thi Component.
+- Cần chốt chính sách khi Component đang được sử dụng trong Graph nhưng bị gỡ khỏi catalog.
+- Cần chốt hợp đồng payload và quy tắc xử lý khi output key bị trùng tên.
