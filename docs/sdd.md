@@ -2,9 +2,9 @@
 
 ## 1. Mục đích và phạm vi
 
-Tài liệu mô tả thiết kế của Component Map Editor: một nền tảng Qt/QML để mô hình hóa, kiểm tra, lưu trữ và triển khai đồ thị thành phần; đồng thời cung cấp runtime độc lập để thực thi các thành phần theo sự kiện. Thiết kế hướng tới khả năng mở rộng bằng gói mở rộng, ranh giới rõ giữa biên tập và thực thi, và hợp đồng giao tiếp có phiên bản.
+Tài liệu mô tả thiết kế của Component Map Editor, một thư viện Qt 6/C++/QML để xây dựng, chỉnh sửa, kiểm tra và thực thi Graph gồm nhiều Component. Thư viện gồm hai thành phần: Core runtime xử lý và thực thi Graph, cung cấp đầy đủ giao tiếp runtime; Editor cung cấp các module QML chính, chỉ chịu trách nhiệm chỉnh sửa và validate Graph, đồng thời có thể theo dõi runtime.
 
-Hệ thống gồm ứng dụng biên tập đồ thị, lõi runtime, bộ hợp đồng giao tiếp, các gói mở rộng và ứng dụng minh họa. Trải nghiệm biên tập là nơi tạo và sửa đồ thị; runtime tiếp nhận mô hình triển khai để chạy độc lập. Hai phần trao đổi qua hợp đồng dữ liệu và dịch vụ, không chia sẻ trạng thái giao diện.
+Core runtime có thể chạy tách khỏi Editor, kể cả trên tiến trình nền khác. Editor kết nối qua một `RuntimeService` thống nhất, dùng protobuf và gRPC. Dự án có example `customize_example` minh họa tích hợp và tùy biến các QML module. Những quyết định chưa chốt trong SRD vẫn để mở trong thiết kế này.
 
 ## 2. Mục tiêu kiến trúc
 
@@ -12,8 +12,8 @@ Hệ thống gồm ứng dụng biên tập đồ thị, lõi runtime, bộ hợ
 - Bảo đảm mọi thay đổi đồ thị tương tác đi qua một ranh giới điều phối có thể kiểm tra và hoàn tác.
 - Cho phép bổ sung loại thành phần, chính sách kết nối, lược đồ thuộc tính, quy tắc kiểm tra và ngữ nghĩa thực thi mà không gắn logic miền vào giao diện.
 - Chuẩn hóa chẩn đoán kiểm tra để giao diện và tích hợp có thể phân biệt lỗi, cảnh báo và thông tin.
-- Hỗ trợ triển khai đồ thị, điều phối sự kiện, giới hạn hàng đợi, chống xử lý lặp và phục hồi trạng thái.
-- Duy trì hợp đồng giao tiếp tương thích tiến hóa thông qua protobuf và phiên bản giao thức.
+- Hỗ trợ runtime thực thi Graph và cung cấp trạng thái, diagnostic, catalog cùng dữ liệu quan sát cho Editor.
+- Duy trì hợp đồng giao tiếp protobuf có version và tương thích ngược.
 
 ## 3. Bối cảnh và các miền chức năng
 
@@ -27,11 +27,11 @@ Các gói mở rộng công bố năng lực qua manifest và các provider có 
 
 ### 3.3. Miền triển khai và runtime
 
-Đồ thị được kiểm tra và chuyển thành cấu trúc triển khai. Runtime khởi tạo actor cho các thể hiện thành phần, nạp handler tương ứng, nhận sự kiện, xếp sự kiện vào mailbox từng actor và điều phối xử lý. Trạng thái, lỗi, từ chối, số liệu và lịch sử vòng đời được quản lý tách khỏi giao diện biên tập.
+Runtime xử lý Graph và thực thi Component. Chi tiết mô hình thread/process và điều phối Component chưa được chốt; thiết kế không áp đặt actor, mailbox hay chính sách hàng đợi. Trạng thái và lỗi được quản lý tách khỏi giao diện biên tập.
 
 ### 3.4. Miền trình bày
 
-Giao diện QML hiển thị canvas, thành phần, kết nối, bảng thuộc tính, palette, trạng thái kiểm tra và thông tin runtime. Một mặt phẳng hiển thị chuyên dụng đảm nhiệm kết xuất đồ họa và thu thập số liệu hiệu năng. Giao diện gửi ý định thao tác đến lớp điều khiển, thay vì tự ý sửa trực tiếp mô hình trong luồng tương tác chuẩn.
+Giao diện QML hiển thị GraphCanvas dạng lưới, Component, Connection, PropertyPanel, Palette và ExecutionPanel. Canvas hỗ trợ pan, zoom, chọn, di chuyển và tạo/xóa Connection; PropertyPanel dựng biểu mẫu từ schema và có thể chọn output key của Component nguồn để liên kết với thuộc tính Component đích khi Connection phù hợp. Giao diện hiển thị diagnostic và trạng thái runtime. Giao diện gửi ý định thao tác đến lớp điều khiển, thay vì tự ý sửa trực tiếp mô hình ngoài mutation API được công bố.
 
 ## 4. Phân rã kiến trúc
 
@@ -54,9 +54,8 @@ Giao diện QML hiển thị canvas, thành phần, kết nối, bảng thuộc 
                         │ hợp đồng triển khai / RPC
                  ┌──────▼─────────────┐
                  │ Runtime độc lập    │
-                 │ Catalog · Actors   │
-                 │ Scheduler · State  │
-                 │ Persistence        │
+                 │ Catalog · Execution│
+                 │ State · Monitoring │
                  └────────────────────┘
 ```
 
@@ -79,7 +78,7 @@ Controller là cổng ghi mặc định cho thao tác tương tác. Trước khi
 - **Schema thuộc tính:** mô tả trường, nhóm, kiểu dữ liệu, ràng buộc và tùy chọn động để giao diện dựng biểu mẫu nhất quán.
 - **Định tuyến:** tính tuyến kết nối, ưu tiên đường đi trực giao và cung cấp số liệu tái tính toán cho lớp kết xuất.
 - **Xuất/nhập:** chuyển đổi mô hình biên tập thành biểu diễn trao đổi có cấu trúc; quá trình nhập cần xác thực dữ liệu và cập nhật theo lô.
-- **Triển khai:** chuyển đồ thị hợp lệ thành mô hình triển khai, kiểm tra topology và chuẩn bị thông tin actor/route cho runtime.
+- **Triển khai:** chuyển đồ thị hợp lệ thành dữ liệu runtime phù hợp để Core runtime kiểm tra và thực thi.
 
 ### 4.5. Giao diện và kết xuất
 
@@ -105,14 +104,10 @@ Biểu diễn trao đổi của đồ thị là snapshot đầy đủ, không ph
 
 | Thực thể | Trách nhiệm và dữ liệu chính |
 |---|---|
-| Runtime descriptor | Định danh runtime, phiên bản giao thức, phiên bản đồ thị và chế độ chạy. |
-| Runtime status | Trạng thái vòng đời stopped/starting/running/stopping/failed cùng thông điệp trạng thái. |
-| Actor | Một thể hiện thành phần đang chạy, handler, trạng thái xử lý và mailbox riêng. |
-| Event | Định danh sự kiện, khóa idempotency, kiểu thông điệp, đích và payload. |
-| Route | Quy tắc chuyển tiếp sự kiện giữa các actor theo topology triển khai. |
-| State record | Dữ liệu trạng thái của thể hiện thành phần, phục vụ xử lý và khôi phục. |
-| Failure/rejection | Ghi nhận lỗi thực thi hoặc sự kiện bị từ chối, bao gồm mã nguyên nhân và ngữ cảnh tuyến/hàng đợi. |
-| Discovery lifecycle | Sự kiện đăng ký, làm mới, không khả dụng, từ chối hoặc gỡ bỏ component được khám phá. |
+| Runtime descriptor | Định danh runtime và thông tin cần thiết để Editor kết nối/quan sát. |
+| Runtime status | Trạng thái vòng đời runtime cùng thông điệp trạng thái. |
+| Runtime event | Cập nhật trạng thái, diagnostic hoặc dữ liệu quan sát được gửi tới Editor. |
+| Component catalog | Danh mục Component do runtime cung cấp; nguồn discovery và versioning còn để mở theo SRD. |
 
 ## 6. Thiết kế mở rộng
 
@@ -136,21 +131,19 @@ Runtime hỗ trợ các trạng thái dừng, khởi động, hoạt động, d�
 
 ### 7.2. Khởi tạo thực thi
 
-Khi khởi động, runtime nạp mô hình triển khai, xác thực topology, giải quyết loại/handler cho từng actor và khởi tạo state store. Nếu không thể giải quyết một handler bắt buộc, khởi động thất bại có chẩn đoán thay vì chạy một đồ thị thiếu thành phần.
+Runtime tiếp nhận Graph, kiểm tra và khởi tạo thực thi. Chi tiết xử lý Component, thread/process và cách lưu trạng thái chưa được chốt trong SRD.
 
-### 7.3. Xử lý sự kiện
+### 7.3. Xử lý và quan sát runtime
 
-Sự kiện được gửi đến mailbox giới hạn dung lượng của actor đích. Scheduler lấy actor sẵn sàng và gọi handler, tránh để một actor độc chiếm toàn bộ luồng xử lý. Khi mailbox đầy hoặc đích không hợp lệ, runtime từ chối sự kiện và ghi nhận mã nguyên nhân, độ sâu hàng đợi và tuyến liên quan. API công bố sự kiện có thể trả kết quả chấp nhận, sự kiện trùng lặp hoặc lỗi.
+Runtime cung cấp trạng thái, diagnostic và event runtime cho Editor. Chi tiết payload, output key, cơ chế điều phối và xử lý lặp vẫn để mở theo các câu hỏi chưa chốt trong SRD.
 
-Khóa idempotency được kết hợp với fingerprint yêu cầu. Kết quả đã hoàn tất có thể được nhận diện để tránh thực thi lặp; cùng khóa nhưng payload khác phải được phát hiện là xung đột, không được âm thầm coi là cùng yêu cầu.
+### 7.4. Trạng thái và lỗi
 
-### 7.4. Trạng thái, lỗi và phục hồi
-
-Runtime lưu trạng thái thành phần và dữ liệu cần thiết để khôi phục. Nhật ký lỗi, nhật ký từ chối và bộ đếm xử lý hỗ trợ vận hành. Phục hồi phải kiểm tra tính nhất quán của dữ liệu bền vững, khôi phục trạng thái actor và xử lý an toàn các yêu cầu idempotency còn dang dở theo chính sách đã định. SQLite là lựa chọn lưu trữ bền vững hiện tại; lõi miền cần giữ ranh giới để không phụ thuộc trực tiếp vào giao diện.
+Runtime quản lý trạng thái và lỗi để phục vụ quan sát. Cơ chế persistence và phục hồi không được quy định tại đây.
 
 ## 8. Giao tiếp và hợp đồng
 
-Các thông điệp protobuf là hợp đồng trao đổi giữa tiến trình biên tập, runtime và dịch vụ bên ngoài. Hợp đồng bao gồm snapshot đồ thị, thành phần/kết nối, triển khai, điều khiển runtime, truy vấn catalog, sự kiện và lifecycle discovery. Dịch vụ RPC thực hiện các thao tác qua biên tiến trình; phiên bản protocol và contract được thương lượng hoặc kiểm tra khi kết nối.
+Editor và Core runtime giao tiếp bằng protobuf qua gRPC trên một service hợp nhất `RuntimeService`. Các RPC command/query dùng request/response; service cung cấp RPC lấy snapshot đầy đủ và server-streaming RPC cho runtime event. Phiên bản đầu dùng Local TCP loopback, không xác thực và Core runtime chỉ bind loopback. Khi reconnect, Editor lấy snapshot đầy đủ rồi tiếp tục nhận event mới; không replay event cũ. Protobuf package được version hóa và contract phải tương thích ngược. Chi tiết discovery, schema/version Component, thread/process, Component bị gỡ khỏi catalog và payload/output key trùng tên vẫn chưa chốt theo SRD.
 
 Quy tắc tiến hóa:
 
@@ -173,18 +166,16 @@ Quy tắc tiến hóa:
 6. Dịch vụ kiểm tra tạo snapshot, chạy các provider và trả danh sách issue.
 7. Giao diện hiển thị issue và cập nhật số liệu kết xuất.
 
-### 9.2. Triển khai và thực thi
+### 9.2. Thực thi và theo dõi runtime
 
-1. Đồ thị được kiểm tra và chuyển thành mô hình triển khai.
-2. Runtime nhận mô hình, kiểm tra tương thích và khởi tạo actor/handler.
-3. Runtime chuyển trạng thái sang hoạt động sau khi khởi tạo thành công.
-4. Sự kiện được nhận, kiểm tra idempotency và đưa vào mailbox đích.
-5. Scheduler gọi handler, cập nhật state và phát tiếp sự kiện theo route.
-6. Lỗi, từ chối và số liệu được lưu/quan sát; runtime có thể dừng hoặc phục hồi theo yêu cầu.
+1. Core runtime tiếp nhận Graph và thực thi theo trạng thái runtime.
+2. Editor gửi command/query qua `RuntimeService` và nhận response.
+3. Editor nhận event runtime qua server streaming.
+4. Khi kết nối lại, Editor lấy snapshot đầy đủ rồi tiếp tục nhận event mới; event cũ không được replay.
 
-### 9.3. Khám phá component
+### 9.3. Catalog Component
 
-Nguồn component có thể là nội bộ, tệp hoặc mạng. Catalog hợp nhất danh mục, kiểm tra hợp đồng và trạng thái khả dụng. Truy vấn có thể lọc theo phiên bản hợp đồng, danh tính, nguồn, trạng thái và danh mục. Thay đổi vòng đời được ghi thành sự kiện có phân trang/truy vấn lịch sử và có thể được phát theo batch tới subscriber.
+Core runtime cung cấp catalog cho Editor. Nguồn discovery, schema/version Component và hành vi khi Component bị gỡ khỏi catalog vẫn là các quyết định chưa chốt trong SRD.
 
 ## 10. Tính đúng đắn và bất biến
 
@@ -193,48 +184,39 @@ Nguồn component có thể là nội bộ, tệp hoặc mạng. Catalog hợp n
 - Thành phần bắt đầu phải tồn tại trong đồ thị nếu được chỉ định.
 - Thao tác tương tác chuẩn không bỏ qua controller và kiểm tra bất biến.
 - Snapshot kiểm tra là nhất quán tại thời điểm tạo; provider không sửa trực tiếp đồ thị.
-- Runtime chỉ hoạt động khi mọi actor bắt buộc có handler hợp lệ.
-- Mailbox có giới hạn; áp lực ngược phải dẫn đến từ chối có ghi nhận, không tăng bộ nhớ vô hạn.
-- Mỗi sự kiện có định danh/khóa chống lặp; kết quả idempotency phải được lưu nhất quán với trạng thái xử lý.
 - Registry mở rộng chỉ công bố bộ cấu hình đã xác thực hoàn chỉnh.
+- Contract trao đổi Editor-Core runtime tuân theo protobuf/gRPC và quy tắc reconnect đã nêu tại mục 8.
 
 ## 11. Bảo mật và độ tin cậy
 
 - Xem manifest, rule và payload đến từ nguồn bên ngoài là dữ liệu không tin cậy; xác thực schema, kích thước và phiên bản trước khi sử dụng.
-- Áp dụng giới hạn kích thước payload, mailbox, số lượng sự kiện và thời gian thực thi handler.
 - Không thực thi mã mở rộng tùy ý nếu chưa qua chính sách tin cậy/ủy quyền của ứng dụng triển khai.
 - Tách lỗi nội bộ khỏi thông tin trả về bên ngoài; không đưa bí mật hoặc dữ liệu nhạy cảm vào diagnostic.
 - Ghi log có cấu trúc với định danh tương quan, nhưng giới hạn thời gian lưu và kiểm soát dữ liệu payload.
-- Khi lưu bền vững, dùng giao dịch cho các thay đổi liên quan trạng thái, idempotency và lịch sử sự kiện.
 
 ## 12. Hiệu năng và khả năng mở rộng
 
 - Dùng chỉ mục định danh để tra cứu thành phần/kết nối thường xuyên.
 - Gom tín hiệu mô hình khi nhập hoặc cập nhật số lượng lớn.
 - Tách các render pass và chỉ dựng lại phần bị ảnh hưởng; đo riêng độ trễ tái định tuyến.
-- Duy trì mailbox hữu hạn và scheduler có thể cấu hình mức đồng thời.
 - Thống kê p50/p95 cho luồng tương tác, hành động và định tuyến để nhận diện hồi quy.
 - Tối ưu chi phí snapshot kiểm tra bằng cách tái sử dụng dữ liệu bất biến khi có thể, nhưng không làm sai lệch tính nhất quán.
-- Cho phép tăng năng lực runtime theo số actor/worker mà không thay đổi hợp đồng đồ thị.
 
 ## 13. Chiến lược kiểm thử và xác minh
 
-- **Kiểm thử đơn vị:** mô hình đồ thị, chỉ mục, lệnh undo/redo, registry, compiler quy tắc, router, scheduler, idempotency và persistence.
+- **Kiểm thử đơn vị:** mô hình đồ thị, chỉ mục, lệnh undo/redo, registry và dịch vụ kiểm tra.
 - **Kiểm thử hợp đồng:** xác minh tương thích manifest, provider và thông điệp protobuf; kiểm tra API QML công khai.
-- **Kiểm thử tích hợp:** nạp gói mở rộng, biên tập/kiểm tra đồ thị, xuất/nhập, triển khai và trao đổi RPC.
+- **Kiểm thử tích hợp:** biên tập/kiểm tra và lưu/đọc Graph qua API thư viện, cập nhật catalog khi đang chạy, triển khai và trao đổi RPC.
 - **Kiểm thử QML:** thao tác kéo/nối, phân xử cử chỉ, biểu mẫu schema và hiển thị chẩn đoán.
-- **Kiểm thử phục hồi:** dừng/khởi động lại runtime, khôi phục state, xử lý sự kiện lặp và lỗi persistence.
-- **Kiểm thử hiệu năng:** đồ thị lớn, tái định tuyến, tốc độ phát sự kiện, giới hạn mailbox và độ trễ p50/p95.
-- **Kiểm thử hồi quy:** bộ kiểm thử tương thích di trú và baseline dữ liệu schema.
+- **Kiểm thử runtime/giao tiếp:** command/query, snapshot, server-streaming event và reconnect theo contract protobuf/gRPC.
+- **Kiểm thử hồi quy:** xác minh tương thích API/contract công khai và hành vi cập nhật catalog.
 
 ## 14. Quyết định thiết kế và giới hạn
 
-- Qt 6/QML/C++17 cung cấp mô hình đối tượng, giao diện khai báo và tích hợp native.
-- Protobuf/gRPC dùng cho hợp đồng và giao tiếp giữa tiến trình; SQLite hỗ trợ persistence runtime.
-- Runtime là dịch vụ độc lập về trách nhiệm, không phải phần mở rộng của giao diện biên tập.
-- Provider-backed validation cho phép thay đổi quy tắc theo miền; cấu hình không provider cần có hành vi mặc định rõ ràng.
-- Một số năng lực (như thực thi nền, mở rộng đồng thời và khám phá qua mạng) có thể được bật theo cấu hình triển khai.
-- Giao diện hiện tập trung vào biên tập đồ thị; điều khiển thực thi và trạng thái runtime được tích hợp qua dịch vụ/hợp đồng riêng.
+- Qt 6/C++/QML là nền tảng của thư viện; SRD không quy định chuẩn phiên bản C++ cụ thể.
+- Protobuf/gRPC là hợp đồng giao tiếp bắt buộc; chi tiết ngoài contract đã chốt trong SRD không mặc định là quyết định thiết kế.
+- Core runtime có thể chạy riêng, kể cả trên tiến trình nền khác; Editor cung cấp QML module chỉnh sửa/validate và theo dõi runtime.
+- Các câu hỏi mở tại SRD mục 10 không được coi là quyết định đã chốt trong SDD.
 
 ## 15. Thuật ngữ
 
@@ -245,6 +227,3 @@ Nguồn component có thể là nội bộ, tệp hoặc mạng. Catalog hợp n
 | Provider | Thành phần mở rộng cung cấp một năng lực theo hợp đồng. |
 | Schema | Mô tả có kiểu của thuộc tính và cách trình bày/kiểm tra giá trị. |
 | Snapshot | Ảnh chụp dữ liệu độc lập với giao diện tại một thời điểm. |
-| Actor | Thể hiện runtime của một component, có handler và mailbox riêng. |
-| Route | Quy tắc chuyển tiếp sự kiện trong topology triển khai. |
-| Idempotency | Bảo đảm yêu cầu lặp cùng khóa không gây thực thi lặp ngoài ý muốn. |
