@@ -78,6 +78,7 @@ Controller là cổng ghi mặc định cho thao tác tương tác. Trước khi
 - **Schema thuộc tính:** mô tả trường, nhóm, kiểu dữ liệu, ràng buộc và tùy chọn động để giao diện dựng biểu mẫu nhất quán.
 - **Định tuyến:** tính tuyến kết nối, ưu tiên đường đi trực giao và cung cấp số liệu tái tính toán cho lớp kết xuất.
 - **Xuất/nhập:** chuyển đổi mô hình biên tập thành biểu diễn trao đổi có cấu trúc; quá trình nhập cần xác thực dữ liệu và cập nhật theo lô.
+- **Đóng gói Graph thành Component:** tạo định nghĩa Component tái sử dụng từ Graph đã thiết kế, gồm Graph nội bộ, metadata, schema cấu hình và giao diện cổng vào/ra; hỗ trợ đăng ký vào catalog để dùng trong Graph khác.
 - **Triển khai:** chuyển đồ thị hợp lệ thành dữ liệu runtime phù hợp để Core runtime kiểm tra và thực thi.
 
 ### 4.5. Giao diện và kết xuất
@@ -97,8 +98,10 @@ Thông tin hiệu năng/telemetry được chuyển tới vùng trạng thái, g
 | Kết nối | Định danh, nguồn, đích, nhãn và thuộc tính. Đại diện cho luồng có hướng giữa các thành phần/cổng. |
 | Chẩn đoán | Mã ổn định, mức độ, thông điệp và thông tin vị trí/đối tượng liên quan. |
 | Schema thuộc tính | Định nghĩa trường có kiểu, nhóm, giá trị mặc định, ràng buộc và lựa chọn. |
+| Định nghĩa Graph Component | Gói tái sử dụng gồm định danh/phiên bản, metadata, Graph nội bộ, schema cấu hình, khai báo cổng vào/ra và ánh xạ cổng với các Component/Connection nội bộ. |
+| Instance Graph Component | Instance đặt trong Graph cha, tham chiếu định nghĩa Graph Component và lưu cấu hình riêng; hiển thị như một Component thông thường. |
 
-Biểu diễn trao đổi của đồ thị là snapshot đầy đủ, không phụ thuộc đối tượng giao diện. Snapshot là đầu vào phù hợp cho kiểm tra, lưu trữ và triển khai.
+Biểu diễn trao đổi của đồ thị là snapshot đầy đủ, không phụ thuộc đối tượng giao diện. Snapshot là đầu vào phù hợp cho kiểm tra, lưu trữ và triển khai. Khi xuất thành Graph Component, phải tạo bản sao snapshot độc lập; thao tác đóng gói không làm thay đổi Graph nguồn.
 
 ### 5.2. Runtime
 
@@ -107,7 +110,9 @@ Biểu diễn trao đổi của đồ thị là snapshot đầy đủ, không ph
 | Runtime descriptor | Định danh runtime và thông tin cần thiết để Editor kết nối/quan sát. |
 | Runtime status | Trạng thái vòng đời runtime cùng thông điệp trạng thái. |
 | Runtime event | Cập nhật trạng thái, diagnostic hoặc dữ liệu quan sát được gửi tới Editor. |
-| Component catalog | Danh mục Component do runtime cung cấp; nguồn discovery và versioning còn để mở theo SRD. |
+| Component catalog | Danh mục Component do runtime cung cấp, gồm Component nguyên tử và Graph Component; nguồn discovery còn để mở theo SRD. Graph Component được nhận diện bằng định danh ổn định và phiên bản cụ thể. |
+| Graph Component definition | Snapshot Graph nội bộ cùng metadata, schema cấu hình và khai báo/ánh xạ cổng vào-ra dùng để đăng ký và triển khai. |
+| Graph Component instance | Tham chiếu định nghĩa và phiên bản Graph Component, kèm định danh instance và cấu hình riêng trong Graph cha. |
 
 ## 6. Thiết kế mở rộng
 
@@ -123,6 +128,16 @@ Các hợp đồng được chia theo trách nhiệm: cung cấp loại thành p
 
 Một số provider có thể được tạo từ quy tắc khai báo. Quy trình gồm đọc cấu hình, biên dịch thành biểu diễn quy tắc, kiểm tra tính hợp lệ, sau đó công bố registry runtime mới. Nạp nóng cần giữ trạng thái nhất quán: phiên bản đang dùng tiếp tục phục vụ cho đến khi bộ quy tắc mới được kiểm tra thành công; lỗi biên dịch không làm mất cấu hình hoạt động trước đó.
 
+### 6.4. Graph Component tái sử dụng
+
+Graph Component là một loại Component có định nghĩa được tạo từ snapshot nhất quán của Graph nguồn. Định nghĩa có định danh ổn định, phiên bản bất biến, metadata hiển thị, Graph nội bộ và schema cấu hình. Hệ thống hỗ trợ cả đăng ký vào catalog nội bộ lẫn export/import package portable có version; package chứa definition và dependency cần thiết, được kiểm tra trước khi publish. Kho package dùng chung là nguồn phân giải cho runtime tách tiến trình; catalog quảng bá định danh, phiên bản và metadata, còn runtime tải đúng package từ kho theo chính sách quyền truy cập của ứng dụng chủ.
+
+Người dùng khai báo riêng các data input/output port công khai và các property cấu hình. Data input ánh xạ tới input port nội bộ; data output ánh xạ từ output port nội bộ; property công khai ánh xạ tới property của một Component nội bộ. Mỗi loại có schema và validation riêng. ID cổng/property công khai phải duy nhất; đích ánh xạ phải tồn tại và tương thích kiểu/schema. Không tự suy luận hoặc âm thầm chuyển kiểu khi ánh xạ không hợp lệ.
+
+Graph Component được phép lồng nhau, nhưng dependency giữa các definition phải là DAG. Khi export, import hoặc publish, hệ thống kiểm tra dependency closure và từ chối chu trình trực tiếp/gián tiếp với diagnostic chứa đường dẫn chu trình. Package portable phải mang theo dependency closure hoặc tham chiếu phiên bản dependency được khóa rõ ràng; không được publish package thiếu dependency.
+
+Instance trong Graph cha lưu ID definition cùng chính sách tham chiếu `latest` và cấu hình riêng. Khi mở/validate/chạy, Editor và runtime resolve phiên bản mới nhất hiện có; khi catalog có phiên bản mới, instance tự theo phiên bản mới nhất và Editor thông báo thay đổi. Runtime authoritative: Editor có thể chạy kiểm tra cấu trúc/UI sớm, nhưng Core runtime phải validate lại Graph, package, dependency, schema và ánh xạ theo catalog/kho thực tế trước khi chạy, và kết quả runtime là quyết định cuối cùng. Nếu schema/cổng mới không tương thích, runtime từ chối chạy với diagnostic, không tự chuyển đổi dữ liệu. Do `latest` cho phép thay đổi hành vi sau khi catalog cập nhật, package/version đã resolve và kết quả validation phải được ghi nhận trong snapshot triển khai/runtime để chẩn đoán và tái hiện; Graph nguồn vẫn không bị sửa khi export.
+
 ## 7. Thiết kế runtime
 
 ### 7.1. Vòng đời
@@ -136,6 +151,8 @@ Runtime tiếp nhận Graph, kiểm tra và khởi tạo thực thi. Chi tiết 
 ### 7.3. Xử lý và quan sát runtime
 
 Runtime cung cấp trạng thái, diagnostic và event runtime cho Editor. Chi tiết payload, output key, cơ chế điều phối và xử lý lặp vẫn để mở theo các câu hỏi chưa chốt trong SRD.
+
+Khi thực thi Graph Component, runtime resolve `latest` thành version cụ thể từ kho package, kiểm tra dependency closure không chu trình, rồi tạo phạm vi thực thi nội bộ gắn với instance trong Graph cha. Runtime ánh xạ data input/output qua port và cấu hình qua property mapping theo schema riêng. Diagnostic bên trong phải giữ ID instance cha và đường dẫn tới Component/Connection nội bộ để Editor hiển thị tại node ngoài và cho phép điều hướng tới lỗi nội bộ. Runtime từ chối chạy nếu package/dependency không khả dụng, dependency có chu trình, cấu hình không hợp lệ hoặc mapping không tương thích. Version đã resolve được cố định cho lần triển khai hiện tại; cập nhật catalog không thay đổi một lần chạy đang hoạt động.
 
 ### 7.4. Trạng thái và lỗi
 
@@ -177,6 +194,17 @@ Quy tắc tiến hóa:
 
 Core runtime cung cấp catalog cho Editor. Nguồn discovery, schema/version Component và hành vi khi Component bị gỡ khỏi catalog vẫn là các quyết định chưa chốt trong SRD.
 
+### 9.4. Xuất và sử dụng Graph Component
+
+1. Người dùng chọn export; hệ thống tạo snapshot nhất quán độc lập, không sửa Graph nguồn.
+2. Người dùng khai báo metadata, data input/output ports, properties cấu hình và từng mapping nội bộ. Validation kiểm tra schema, kiểu, định danh và Graph nội bộ.
+3. Hệ thống thu dependency closure; nếu definition trực tiếp/gián tiếp tạo chu trình hoặc thiếu dependency thì từ chối publish/export portable và trả diagnostic đường dẫn.
+4. Khi hợp lệ, hệ thống tạo package versioned bất biến. Người dùng có thể đăng ký package vào catalog nội bộ hoặc export artifact portable; import package cũng phải validate trước khi publish.
+5. Package lưu trong kho package dùng chung mà runtime được cấu hình truy cập. Catalog cung cấp ID/version/metadata để Palette tra cứu; runtime dùng ID/version để tải definition và dependency.
+6. Editor hiển thị Graph Component trong Palette và hỗ trợ thêm/kéo-thả, chọn, di chuyển, xóa, undo/redo, chỉnh property, nối port, lưu/mở như Component thường. Instance lưu ID và chính sách `latest` cùng cấu hình riêng; khi catalog cập nhật, instance tự resolve version mới nhất và Editor thông báo thay đổi.
+7. Trước khi chạy, Core runtime authoritative validate Graph cha, package, dependency, mapping và cấu hình. Runtime resolve `latest` thành version cụ thể và cố định version đó trong lần chạy; lỗi thiếu package hoặc không tương thích trả diagnostic.
+8. Diagnostic nội bộ được gắn đường dẫn instance và đối tượng nội bộ, hiển thị tại instance ngoài và hỗ trợ điều hướng vào Graph definition nếu người dùng có quyền truy cập.
+
 ## 10. Tính đúng đắn và bất biến
 
 - Định danh thành phần và kết nối duy nhất trong đồ thị.
@@ -185,6 +213,13 @@ Core runtime cung cấp catalog cho Editor. Nguồn discovery, schema/version Co
 - Thao tác tương tác chuẩn không bỏ qua controller và kiểm tra bất biến.
 - Snapshot kiểm tra là nhất quán tại thời điểm tạo; provider không sửa trực tiếp đồ thị.
 - Registry mở rộng chỉ công bố bộ cấu hình đã xác thực hoàn chỉnh.
+- Graph Component được tạo từ snapshot độc lập; export không sửa Graph nguồn. Package versioned bất biến, import/export portable và publish vào catalog đều phải validate.
+- Data input/output port và property cấu hình là các interface riêng, có schema/mapping riêng; ID công khai duy nhất, đích mapping tồn tại và tương thích.
+- Dependency Graph Component phải là DAG; mọi chu trình trực tiếp/gián tiếp bị từ chối trước publish hoặc triển khai với diagnostic đường dẫn.
+- Runtime resolve package/dependency từ kho package dùng chung; thiếu package/dependency phải chặn chạy và trả diagnostic.
+- Instance theo chính sách `latest`; catalog update có thể thay đổi version được resolve cho lần chạy tiếp theo và Editor phải thông báo. Một lần chạy đã bắt đầu giữ nguyên version đã resolve.
+- Core runtime là nơi authoritative validate trước khi chạy; Editor có thể kiểm tra sớm nhưng không thay thế validation runtime.
+- Instance có đủ thao tác UI như Component thường; diagnostic nội bộ giữ đường dẫn từ instance ngoài tới đối tượng nội bộ.
 - Contract trao đổi Editor-Core runtime tuân theo protobuf/gRPC và quy tắc reconnect đã nêu tại mục 8.
 
 ## 11. Bảo mật và độ tin cậy
@@ -207,6 +242,7 @@ Core runtime cung cấp catalog cho Editor. Nguồn discovery, schema/version Co
 - **Kiểm thử đơn vị:** mô hình đồ thị, chỉ mục, lệnh undo/redo, registry và dịch vụ kiểm tra.
 - **Kiểm thử hợp đồng:** xác minh tương thích manifest, provider và thông điệp protobuf; kiểm tra API QML công khai.
 - **Kiểm thử tích hợp:** biên tập/kiểm tra và lưu/đọc Graph qua API thư viện, cập nhật catalog khi đang chạy, triển khai và trao đổi RPC.
+- **Kiểm thử Graph Component:** export/import package portable và publish catalog; xác nhận Graph nguồn không đổi; từ chối mapping sai schema/kiểu, package thiếu dependency và chu trình phụ thuộc; runtime resolve package từ kho dùng chung; kiểm tra instance latest nhận version mới cho lần chạy sau nhưng không đổi version của lần chạy đang hoạt động; xác nhận thao tác UI thường, lưu/mở, cấu hình độc lập và diagnostic có đường dẫn nội bộ.
 - **Kiểm thử QML:** thao tác kéo/nối, phân xử cử chỉ, biểu mẫu schema và hiển thị chẩn đoán.
 - **Kiểm thử runtime/giao tiếp:** command/query, snapshot, server-streaming event và reconnect theo contract protobuf/gRPC.
 - **Kiểm thử hồi quy:** xác minh tương thích API/contract công khai và hành vi cập nhật catalog.

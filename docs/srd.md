@@ -30,6 +30,7 @@ Thư viện cung cấp:
 - ExecutionPanel để điều khiển quá trình chạy/dừng Graph và quan sát trạng thái.
 - Cơ chế liên kết dữ liệu đầu ra của Component nguồn với thuộc tính của Component đích.
 - Cơ chế discovery và cập nhật danh mục Component tại runtime khi chương trình đang chạy.
+- Khả năng đóng gói/xuất một Graph đã thiết kế thành Component để đăng ký vào catalog và sử dụng như một Component trong Graph khác.
 - API C++ và QML ổn định để ứng dụng tích hợp có thể mở rộng giao diện, Component và hành vi thực thi.
 
 ## 3. Mục tiêu sản phẩm
@@ -55,6 +56,7 @@ Thư viện cung cấp:
 - Discovery Component tại runtime, cập nhật danh mục và thông báo thay đổi.
 - Kiểm tra tính hợp lệ của Graph trước khi chạy.
 - Lưu/đọc mô hình Graph qua API của thư viện.
+- Xuất/đóng gói Graph thành Component tái sử dụng được, có metadata/schema và giao diện input/output phù hợp để đăng ký vào catalog và thêm vào Graph khác.
 - Core runtime xử lý Graph và giao tiếp với Editor qua gRPC service hợp nhất `RuntimeService`, với contract được định nghĩa bằng protobuf.
 - Bộ protobuf schema và mã nguồn được sinh phải định nghĩa hợp đồng giao tiếp cho Graph, command, trạng thái, diagnostic, catalog, snapshot và dữ liệu quan sát.
 - Các RPC điều khiển và truy vấn dùng request/response; Core runtime cung cấp server-streaming event để Editor theo dõi cập nhật gần realtime.
@@ -141,6 +143,7 @@ Các lớp giao diện không được tự ý thay đổi dữ liệu miền ng
 11. Editor và Core runtime giao tiếp qua gRPC `RuntimeService` trên Local TCP loopback; các thành phần trao đổi Graph, command, trạng thái, diagnostic, catalog và dữ liệu quan sát thông qua protobuf schema đã công bố.
 12. Editor nhận được event runtime qua server streaming và sau khi reconnect có thể lấy snapshot đầy đủ rồi tiếp tục nhận event mới.
 13. Core runtime chỉ bind loopback và không yêu cầu xác thực trong phiên bản đầu.
+14. Người dùng có thể xuất một Graph đã thiết kế thành Component, đăng ký Component đó vào catalog, rồi thêm và sử dụng nó trong Graph khác như Component thông thường; cấu hình đầu vào/đầu ra được ánh xạ rõ ràng và Graph gốc không bị thay đổi.
 
 ## 9. Ràng buộc kỹ thuật
 
