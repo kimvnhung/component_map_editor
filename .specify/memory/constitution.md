@@ -1,16 +1,14 @@
 <!--
 Sync Impact Report
-- Version change: 2.0.0 -> 2.1.0
+- Version change: 2.1.0 -> 2.2.0
 - Modified principles:
-  - I. Contract-First Module Boundaries -> I. Explicit Core Runtime and Editor Boundaries
-  - II. Unified Component Catalog -> II. Graph Integrity and Schema-Driven Editing
-  - III. Immutable Deployment and Independent Runtime -> III. Independent Runtime and Protobuf/gRPC Communication
-  - IV. Reliable Runtime Semantics and Recovery -> IV. Observable Runtime and Reconnect
-  - V. Observable, Portable, and Compatible Infrastructure -> V. Compatible Public Contracts and Integration
-- Added sections: Product and Technical Constraints; Development Workflow and Quality Gates
-- Removed sections: Scope and Product Boundaries; Required Contracts and Data Model
-- Follow-up TODOs: None. Five architecture topics remain unresolved per SRD §10 and are explicitly
-  required to remain open until approved.
+  - II. Graph Integrity and Schema-Driven Editing (expanded with reusable Graph Components, typed public interfaces, mappings, and acyclic dependencies)
+  - IV. Observable Runtime and Reconnect (expanded with authoritative runtime validation, package resolution, latest-version behavior, and nested diagnostics)
+  - V. Compatible Public Contracts and Integration (expanded with portable packages, catalog publication, and UI parity)
+- Added sections: None
+- Removed sections: None
+- Follow-up TODOs: None. Physical package format and package-store implementation remain design details;
+  package portability, dependency closure, runtime resolution, and validation requirements are now governed.
 -->
 
 # Component Map Editor Constitution
@@ -34,8 +32,20 @@ and MUST pass through the published mutation API. Property editing MUST be drive
 Component schemas rather than hard-coded forms. Validation MUST return diagnostics with
 sufficient codes, severity, and context for callers to identify the cause. The Editor MUST
 support selecting a source output key for a target property when the Connection is
-compatible. These rules keep the model, editor, validation, and runtime interpretations
-consistent.
+compatible.
+
+A Graph MAY be exported as a reusable Graph Component. Export MUST use an independent,
+consistent snapshot and MUST NOT mutate the source Graph. A Graph Component MUST define
+stable public identifiers, metadata, a versioned definition, and explicit public interfaces.
+Data input/output ports and configuration properties MUST be separate interface categories,
+each with its own schema and mapping rules to existing compatible objects in the internal
+Graph. Public interface identifiers MUST be unique; missing or incompatible mapping targets
+MUST cause validation failure rather than implicit conversion.
+
+Graph Components MAY be nested. Their dependency graph MUST be acyclic. Export, import,
+publication, and runtime validation MUST reject direct or indirect dependency cycles and
+report a diagnostic that identifies the cycle path. These rules prevent ambiguous contracts,
+recursive expansion, and runtime execution that cannot terminate.
 
 ### III. Independent Runtime and Protobuf/gRPC Communication
 Editor and Core runtime communication MUST use Protocol Buffers contracts over gRPC through
@@ -52,16 +62,49 @@ observations required by Editor. Editor MUST be able to connect and monitor runt
 it is running. After a connection is re-established, Editor MUST obtain a full snapshot and
 then continue receiving new events; replaying historical events is not required. Invalid
 Graphs MUST NOT start execution and MUST expose at least one diagnostic explaining the
-cause. These requirements make runtime state observable without making Editor the owner of
-execution.
+cause.
+
+Core runtime MUST be authoritative for validation before execution. Editor MAY perform early
+structural and UI validation, but MUST NOT represent that result as the final runtime
+acceptance decision. Runtime validation MUST use the actual catalog, package store,
+dependency closure, schemas, mappings, and instance configuration available to the runtime.
+A failed resolution or incompatible contract MUST prevent execution and return actionable
+diagnostics.
+
+Graph Component definitions MUST be stored as versioned, immutable packages. The catalog
+MUST advertise identifiers, versions, and metadata, while a configured shared package store
+provides the definitions and dependencies to separate-process runtimes. Runtime MUST resolve
+the selected package and its dependency closure before execution and MUST reject missing
+packages or dependencies. A running deployment MUST pin the concrete versions it resolved;
+catalog updates MUST NOT change an already-running deployment.
+
+Instances MAY use a `latest` resolution policy. When a newer version is published, instances
+using that policy MUST resolve to the newest available version for a subsequent open,
+validation, or run, and the Editor MUST notify the user of the change. The runtime MUST
+validate the newly resolved version and MUST reject incompatible schemas or mappings; it
+MUST NOT silently convert data. The resolved versions and validation result MUST be recorded
+in the deployment/runtime snapshot for diagnosis and reproducibility.
+
+Diagnostics originating inside a Graph Component MUST preserve the parent instance identity
+and an addressable path to the internal object, so the Editor can show the issue at the
+outer instance and support navigation to the internal source when available.
 
 ### V. Compatible Public Contracts and Integration
-Public C++ and QML APIs, protobuf schemas, and Component catalog data MUST be documented and
-tested. Catalog updates MUST be validated before publication; a failed update MUST NOT
-replace the last valid catalog. The project MUST include a buildable `customize_example`
-that demonstrates integrating and customizing Editor QML modules. Public contracts MUST
-remain independent of Qt Widgets. Changes to public APIs or protobuf contracts MUST state
-their compatibility impact and include appropriate contract and integration tests.
+Public C++ and QML APIs, protobuf schemas, Component catalog data, and Graph Component
+package contracts MUST be documented and tested. Catalog updates MUST be validated before
+publication; a failed update MUST NOT replace the last valid catalog. Graph Component
+packages MUST support both publication to the configured internal catalog and portable
+export/import. Import and publication MUST validate package integrity, required dependencies,
+interface schemas, mappings, and acyclic dependency closure before making a package available.
+
+Graph Component instances MUST be usable through the Editor as ordinary Components, including
+Palette discovery, add/drag, selection, movement, deletion, undo/redo, property editing,
+Connection creation, and Graph persistence. Their internal implementation MUST remain
+encapsulated from the parent Graph model. The project MUST include a buildable
+`customize_example` that demonstrates integrating and customizing Editor QML modules. Public
+contracts MUST remain independent of Qt Widgets. Changes to public APIs, protobuf contracts,
+or package contracts MUST state their compatibility impact and include appropriate contract
+and integration tests.
 
 ## Product and Technical Constraints
 
@@ -75,14 +118,18 @@ running.
 The initial Editor-to-Core runtime transport is gRPC over Local TCP loopback. Core runtime
 MUST bind only to loopback; authentication is not required in this initial scope. The
 architecture MUST allow Core runtime to execute in another process, but MUST NOT imply
-mandatory network-distributed runtime deployment.
+mandatory network-distributed runtime deployment. A shared package store MUST be configurable
+for deployments where Editor and Core runtime execute in separate processes; its physical
+storage technology and package file format are implementation decisions that MUST preserve
+the package and dependency guarantees in this constitution.
 
 The following architecture decisions remain unresolved and MUST NOT be treated as settled
 implementation requirements until approved: Component discovery source; Component schema
-format and versioning; threading/process model for catalog loading and execution; behavior
-when a Component in a Graph is removed from the catalog; and payload contract and duplicate
-output-key rules. Designs and implementation plans MUST identify these as open decisions
-when they are relevant.
+format and versioning outside the Graph Component package contract; threading/process model
+for catalog loading and execution; behavior when a Component in a Graph is removed from the
+catalog; and payload contract and duplicate output-key rules. Designs and implementation
+plans MUST identify these as open decisions when they are relevant. These open decisions
+MUST NOT weaken the explicit Graph Component requirements in the Core Principles.
 
 ## Development Workflow and Quality Gates
 
@@ -92,6 +139,12 @@ focused tests at the appropriate unit, QML, contract, or integration level. Cont
 MUST cover protobuf compatibility and Editor-to-Core runtime communication. Integration
 tests MUST cover Graph authoring and validation, persistence, catalog updates, runtime
 commands and observations, and reconnect snapshot behavior.
+
+Graph Component tests MUST cover source-snapshot immutability; portable export/import and
+catalog publication; interface mapping and schema/type incompatibilities; missing packages
+and dependencies; direct and indirect dependency cycles; runtime-authoritative validation;
+`latest` resolution and notification; version pinning for an active deployment; ordinary
+Editor operations; persistence; and nested diagnostic paths.
 
 Acceptance checks MUST verify that invalid Graphs cannot start, runtime status is observable,
 failed catalog updates preserve the last valid catalog, and `customize_example` builds and
@@ -123,4 +176,4 @@ latest approved amendment, both in ISO format. Compliance MUST be reviewed durin
 and code review, and every public API or contract change MUST state its compatibility and
 migration strategy.
 
-**Version**: 2.1.0 | **Ratified**: 2026-11-04 | **Last Amended**: 2026-12-23
+**Version**: 2.2.0 | **Ratified**: 2026-11-04 | **Last Amended**: 2026-12-24
