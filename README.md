@@ -3,6 +3,10 @@
 A reusable Qt/QML module (ComponentMapEditor) for building interactive graph or component-map editors.
 The module exposes C++ models, services, and commands together with ready-made QML components.
 
+## Integration reference
+
+See the canonical [Editor–Core–Example interface reference](docs/editor-core-example-interfaces.md) before embedding the Editor library, connecting the independent Core runtime, or customizing `customize_example`.
+
 ## Final Interaction Architecture (PR6)
 
 The editor now follows a boundary-first interaction architecture:

@@ -1,5 +1,20 @@
 # Customize Example
 
+See the [canonical Editor–Core–Example interface reference](../docs/editor-core-example-interfaces.md) for the public integration boundary.
+
+## Public integration path
+
+1. The application creates `ComponentMapEditorFacade` and registers component, connection-policy, property-schema, and validation providers.
+2. `ComponentMapEditorManagerBuilder` configures extension contracts, manifests, and rules for runtime/catalog integration.
+3. The application exposes the public `editorFacade` and `editorManager` context properties to QML.
+4. Graph authoring uses the facade/controller; QML does not mutate internal domain state directly.
+5. The primary runtime demonstration requires a running Core process for catalog, deployment, lifecycle, and observation operations.
+6. If Core is unavailable, the example must show a clear disconnected state and operation failure rather than presenting Editor-only validation as execution.
+
+## Validation
+
+Build with `CME_BUILD_EXAMPLES=ON`, run the example with Core available, exercise one graph edit and one runtime operation, then stop Core and confirm that the runtime controls report a disconnected/error state.
+
 Step-by-step workflow guideline:
 - [WORKFLOW_GUIDELINE_NEWTON_QUARTIC.md](WORKFLOW_GUIDELINE_NEWTON_QUARTIC.md)
 

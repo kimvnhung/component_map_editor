@@ -25,7 +25,18 @@ ApplicationWindow {
     property TypeRegistry componentTypeRegistry: editorFacade.typeRegistry
     property PropertySchemaRegistry propertySchemaRegistry: editorFacade.propertySchemaRegistry
     property DynamicOptionsRegistry dynamicOptionsRegistry: editorFacade.dynamicOptionsRegistry
+    property bool coreConnected: editorManager ? editorManager.runtimeConnected : false
 
+    Connections {
+        target: editorManager
+        function onRuntimeStatusChanged() {
+            window.coreConnected = editorManager.runtimeConnected;
+            if (!window.coreConnected && editorManager.runtimeLastError.length > 0) {
+                statusLabel.text = "Core disconnected: " + editorManager.runtimeLastError;
+                statusLabel.color = "#c62828";
+            }
+        }
+    }
 
     // ExportService is owned by the public editor facade.
 
@@ -78,7 +89,10 @@ ApplicationWindow {
             ToolButton {
                 text: "Deploy Runtime"
                 onClicked: {
-                    if (!editorManager.deployAndActivate(graph, graphVersionField.text)) {
+                    if (!window.coreConnected) {
+                        statusLabel.text = "✗ Core disconnected: runtime execution is unavailable";
+                        statusLabel.color = "#c62828";
+                    } else if (!editorManager.deployAndActivate(graph, graphVersionField.text)) {
                         statusLabel.text = "✗ Runtime deploy failed: " + editorManager.runtimeLastError;
                         statusLabel.color = "#c62828";
                     } else {
@@ -150,6 +164,13 @@ ApplicationWindow {
 
             Item {
                 Layout.fillWidth: true
+            }
+
+            Label {
+                id: runtimeConnectionLabel
+                text: window.coreConnected ? "Core connected" : "Core disconnected"
+                color: window.coreConnected ? "#2e7d32" : "#c62828"
+                rightPadding: 8
             }
 
             Label {

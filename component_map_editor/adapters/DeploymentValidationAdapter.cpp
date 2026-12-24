@@ -38,7 +38,14 @@ QVariantMap deploymentIssueToUnified(
     result["code"] = cme::editor::normalizeDiagnosticCode(QString::fromStdString(issue.code()));
     result["severity"] = deploymentSeverityToString(issue.severity());
     // field_path already carries stable entity identifiers; keep it as the path.
-    result["path"] = QString::fromStdString(issue.field_path());
+    const QString fieldPath = QString::fromStdString(issue.field_path());
+    result["path"] = fieldPath;
+    // Preserve the established Editor-facing aliases while exposing the
+    // canonical unified path above.
+    result["fieldPath"] = fieldPath;
+    const qsizetype propertiesIndex = fieldPath.indexOf(QStringLiteral(".properties."));
+    if (propertiesIndex >= 0)
+        result["propertyPath"] = fieldPath.mid(propertiesIndex + QStringLiteral(".properties.").size());
     result["message"] = QString::fromStdString(issue.message());
 
     // Flatten component_identity / component_version into the map so existing
