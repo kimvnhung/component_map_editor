@@ -529,7 +529,17 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
         }
     }
     QByteArray state = m_stateStore.value(instanceId);
-    RuntimeContext context(instanceId, actorIt->componentType, state);
+    const auto &activeGraph = m_deploymentManager->activeGraph();
+    QHash<QString, QString> properties;
+    for (const auto &component : activeGraph.components()) {
+        if (component.instance_id() == instanceId) {
+            properties = QHash<QString, QString>();
+            for (const auto &entry : component.properties())
+                properties.insert(QString::fromStdString(entry.first), QString::fromStdString(entry.second));
+            break;
+        }
+    }
+    RuntimeContext context(instanceId, actorIt->componentType, state, properties);
     RuntimeHandlerResult handlerResult;
     ++m_dispatchedCount;
     if (actorIt->handler->providedOutputKeys().isEmpty())

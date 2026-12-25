@@ -1,6 +1,9 @@
 #include "GraphModel.h"
 
 #include <QtAlgorithms>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <base_log.h>
 
 GraphModel::GraphModel(QObject* parent) : QObject(parent) {}
@@ -322,6 +325,113 @@ const QList<ComponentModel*>& GraphModel::componentList() const
 const QList<ConnectionModel*>& GraphModel::connectionList() const
 {
     return m_connections;
+}
+
+void GraphModel::replaceStateFrom(const GraphModel &source)
+{
+    beginBatchUpdate();
+    clear();
+    setId(source.id());
+    setTitle(source.title());
+    setStartComponentId(source.startComponentId());
+    for (const ComponentModel *component : source.componentList())
+    {
+        if (!component)
+            continue;
+        auto *copy = new ComponentModel(component->id(), component->title(), component->x(), component->y(),
+                                        component->color(), component->type());
+        copy->setWidth(component->width());
+        copy->setHeight(component->height());
+        copy->setShape(component->shape());
+        copy->setContent(component->content());
+        copy->setIcon(component->icon());
+        copy->setComponentIdentity(component->componentIdentity());
+        copy->setComponentVersion(component->componentVersion());
+        copy->setMetadataSnapshot(component->metadataSnapshot());
+        copy->setDescriptorMetadata(component->descriptorMetadata());
+        const QJsonObject metadata = QJsonDocument::fromJson(component->metadataSnapshot().toUtf8()).object();
+        const QJsonObject propertyValues = metadata.value(QStringLiteral("properties")).toObject();
+        for (auto it = propertyValues.begin(); it != propertyValues.end(); ++it)
+            copy->setProperty(it.key().toUtf8().constData(), it.value().toVariant());
+        copy->setPorts(component->ports());
+        copy->setProperties(component->properties());
+        copy->setOutputProperties(component->outputProperties());
+        copy->setExecutionMetadata(component->executionMetadata());
+        for (const QByteArray &name : component->dynamicPropertyNames())
+            copy->setProperty(name.constData(), component->property(name.constData()));
+        addComponent(copy);
+    }
+    for (const ConnectionModel *connection : source.connectionList())
+    {
+        if (!connection)
+            continue;
+        auto *copy = new ConnectionModel(connection->id(), connection->sourceId(),
+                                         connection->targetId(), connection->label());
+        copy->setTokenKey(connection->tokenKey());
+        copy->setOutputKey(connection->outputKey());
+        copy->setSourceSide(connection->sourceSide());
+        copy->setTargetSide(connection->targetSide());
+        addConnection(copy);
+    }
+    setStartComponentId(source.startComponentId());
+    endBatchUpdate();
+}
+
+bool GraphModel::appendStateFrom(const GraphModel &source, const QString &instancePrefix)
+{
+    QSet<QString> componentIds;
+    QSet<QString> connectionIds;
+    for (const auto *item : m_components)
+        if (item) componentIds.insert(item->id());
+    for (const auto *item : m_connections)
+        if (item) connectionIds.insert(item->id());
+
+    QHash<QString, QString> ids;
+    for (const auto *component : source.componentList()) {
+        if (!component) return false;
+        QString id = instancePrefix + component->id();
+        if (id.isEmpty() || componentIds.contains(id)) return false;
+        componentIds.insert(id);
+        ids.insert(component->id(), id);
+    }
+    for (const auto *connection : source.connectionList()) {
+        if (!connection || connectionIds.contains(instancePrefix + connection->id())) return false;
+        if (!ids.contains(connection->sourceId()) || !ids.contains(connection->targetId())) return false;
+        connectionIds.insert(instancePrefix + connection->id());
+    }
+
+    beginBatchUpdate();
+    for (const auto *component : source.componentList()) {
+        auto *copy = new ComponentModel(ids.value(component->id()), component->title(), component->x(), component->y(),
+                                        component->color(), component->type());
+        copy->setWidth(component->width());
+        copy->setHeight(component->height());
+        copy->setShape(component->shape());
+        copy->setContent(component->content());
+        copy->setIcon(component->icon());
+        copy->setComponentIdentity(component->componentIdentity());
+        copy->setComponentVersion(component->componentVersion());
+        copy->setMetadataSnapshot(component->metadataSnapshot());
+        copy->setDescriptorMetadata(component->descriptorMetadata());
+        copy->setPorts(component->ports());
+        copy->setProperties(component->properties());
+        copy->setOutputProperties(component->outputProperties());
+        copy->setExecutionMetadata(component->executionMetadata());
+        for (const auto &name : component->dynamicPropertyNames())
+            copy->setProperty(name.constData(), component->property(name.constData()));
+        addComponent(copy);
+    }
+    for (const auto *connection : source.connectionList()) {
+        auto *copy = new ConnectionModel(instancePrefix + connection->id(), ids.value(connection->sourceId()),
+                                         ids.value(connection->targetId()), connection->label());
+        copy->setTokenKey(connection->tokenKey());
+        copy->setOutputKey(connection->outputKey());
+        copy->setSourceSide(connection->sourceSide());
+        copy->setTargetSide(connection->targetSide());
+        addConnection(copy);
+    }
+    endBatchUpdate();
+    return true;
 }
 
 void GraphModel::addComponent(ComponentModel* component)

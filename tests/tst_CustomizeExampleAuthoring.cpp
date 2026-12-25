@@ -148,6 +148,9 @@ private slots:
         facade.graph()->connectionById(c1)->setOutputKey(QStringLiteral("records"));
         facade.graph()->connectionById(c2)->setOutputKey(QStringLiteral("records"));
         facade.graph()->connectionById(c3)->setOutputKey(QStringLiteral("records"));
+        QVERIFY(!facade.setConnectionOutputKey(QStringLiteral("missing"), QStringLiteral("rejects")));
+        QVERIFY(facade.setGraphIdentity(QStringLiteral("Included Records — Sample Pipeline")));
+        QCOMPARE(facade.graph()->title(), QStringLiteral("Included Records — Sample Pipeline"));
 
         cme::editor::DeploymentGraphExporter::Options options;
         options.graphVersion = QStringLiteral("pipeline-v1");
@@ -195,6 +198,45 @@ private slots:
         QVERIFY(facade.validateGraph());
         QVERIFY(facade.setComponentProperty(validate, QStringLiteral("rejectNegativeAmounts"), true));
         QVERIFY(facade.validateGraph());
+        QVERIFY(facade.clearGraph());
+        const QVariantList editorIssues = facade.validationErrors();
+        QVERIFY(!editorIssues.isEmpty());
+        bool foundMissingStartIssue = false;
+        for (const QVariant &value : editorIssues) {
+            const QVariantMap issue = value.toMap();
+            if (issue.value(QStringLiteral("code")).toString() == QStringLiteral("W001"))
+                foundMissingStartIssue = true;
+        }
+        QVERIFY(foundMissingStartIssue);
+        QVERIFY(!facade.validateGraph());
+    }
+
+    void facadeOutputKeyMutationSupportsUndoRedo()
+    {
+        ComponentMapEditorFacade facade;
+        CustomizeComponentTypeProvider types;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&types, &error), qPrintable(error));
+        const QString source = facade.createComponent(QStringLiteral("pipeline/validate"), 0, 0);
+        const QString target = facade.createComponent(QStringLiteral("pipeline/export"), 180, 0);
+        QVERIFY(!source.isEmpty());
+        QVERIFY(!target.isEmpty());
+        const QString connectionId = facade.connectPorts(source, target);
+        QVERIFY(!connectionId.isEmpty());
+        facade.undoStack()->clear();
+
+        QVERIFY(facade.setConnectionOutputKey(connectionId, QStringLiteral("records")));
+        QCOMPARE(facade.graph()->connectionById(connectionId)->outputKey(), QStringLiteral("records"));
+        QVERIFY(facade.setConnectionOutputKey(connectionId, QStringLiteral("rejects")));
+        QCOMPARE(facade.graph()->connectionById(connectionId)->outputKey(), QStringLiteral("rejects"));
+        QVERIFY(!facade.setConnectionOutputKey(connectionId, QStringLiteral("unknown")));
+        QCOMPARE(facade.graph()->connectionById(connectionId)->outputKey(), QStringLiteral("rejects"));
+        QCOMPARE(facade.undoStack()->count(), 1);
+        facade.undoStack()->undo();
+        QCOMPARE(facade.graph()->connectionById(connectionId)->outputKey(), QString());
+        facade.undoStack()->redo();
+        QCOMPARE(facade.graph()->connectionById(connectionId)->outputKey(), QStringLiteral("rejects"));
+        QVERIFY(!facade.setConnectionOutputKey(QStringLiteral("missing"), QStringLiteral("rejects")));
     }
 
     void pipelineGraphJsonPreservesDescriptorAndOutputSelection()

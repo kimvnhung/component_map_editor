@@ -17,10 +17,11 @@ class RuntimeContext
 {
 public:
     RuntimeContext(QString componentId, QString componentType, QByteArray state,
-                   bool *cancelled = nullptr)
+                   QHash<QString, QString> properties = {}, bool *cancelled = nullptr)
         : m_componentId(std::move(componentId))
         , m_componentType(std::move(componentType))
         , m_state(std::move(state))
+        , m_properties(std::move(properties))
         , m_cancelled(cancelled)
     {
     }
@@ -29,6 +30,10 @@ public:
     const QString &componentType() const { return m_componentType; }
     const QByteArray &state() const { return m_state; }
     void setState(const QByteArray &state) { m_state = state; }
+    QString property(const QString &name, const QString &fallback = {}) const
+    {
+        return m_properties.value(name, fallback);
+    }
     bool isCancelled() const { return m_cancelled && *m_cancelled; }
     void setFailure(const RuntimeFailure &failure) { m_failure = failure; }
     bool hasFailure() const { return m_failure.isValid(); }
@@ -38,6 +43,7 @@ private:
     QString m_componentId;
     QString m_componentType;
     QByteArray m_state;
+    QHash<QString, QString> m_properties;
     RuntimeFailure m_failure;
     bool *m_cancelled = nullptr;
 };

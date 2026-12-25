@@ -282,6 +282,20 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// ReplaceGraphStateCommand
+// ---------------------------------------------------------------------------
+class ReplaceGraphStateCommand : public GraphCommand
+{
+public:
+    ReplaceGraphStateCommand(GraphModel *graph, const GraphModel &replacement);
+    void undo() override;
+    void redo() override;
+private:
+    QPointer<GraphModel> m_graph;
+    GraphModel m_before;
+    GraphModel m_after;
+};
+
 // SetGraphPropertyCommand
 // ---------------------------------------------------------------------------
 class SetGraphPropertyCommand : public GraphCommand

@@ -23,6 +23,8 @@ set(COMPONENT_MAP_RUNTIME_HEADERS
     include/component_map_runtime/NetworkComponentSource.h
     include/component_map_runtime/RemoteWorkerExecutor.h
     include/component_map_runtime/RecordPipelineExtension.h
+    include/component_map_runtime/GraphComponentPackageStore.h
+    include/component_map_runtime/GraphComponentPackageResolver.h
 )
 
 set(COMPONENT_MAP_RUNTIME_SOURCES
@@ -43,6 +45,8 @@ set(COMPONENT_MAP_RUNTIME_SOURCES
     src/NetworkComponentSource.cpp
     src/RemoteWorkerExecutor.cpp
     src/RecordPipelineExtension.cpp
+    src/GraphComponentPackageStore.cpp
+    src/GraphComponentPackageResolver.cpp
 )
 
 add_library(cme_runtime_core STATIC

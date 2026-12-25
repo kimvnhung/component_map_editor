@@ -10,6 +10,8 @@
 #include "services/GraphEditorController.h"
 #include "services/ValidationService.h"
 #include "services/ExportService.h"
+#include "extensions/contracts/GraphComponentPackageContract.h"
+#include "services/GraphComponentPackageService.h"
 
 #include <QObject>
 #include <QVariant>
@@ -32,6 +34,7 @@ class ComponentMapEditorFacade final : public QObject
     Q_PROPERTY(PropertySchemaRegistry *propertySchemaRegistry READ propertySchemaRegistry CONSTANT)
     Q_PROPERTY(DynamicOptionsRegistry *dynamicOptionsRegistry READ dynamicOptionsRegistry CONSTANT)
     Q_PROPERTY(ExportService *exportService READ exportService CONSTANT)
+    Q_PROPERTY(GraphComponentPackageService *packageService READ packageService CONSTANT)
 
 public:
     explicit ComponentMapEditorFacade(QObject *parent = nullptr);
@@ -44,6 +47,7 @@ public:
     PropertySchemaRegistry *propertySchemaRegistry() { return &m_propertySchemaRegistry; }
     DynamicOptionsRegistry *dynamicOptionsRegistry() { return &m_dynamicOptionsRegistry; }
     ExportService *exportService() { return &m_exportService; }
+    GraphComponentPackageService *packageService() { return &m_packageService; }
 
     Q_INVOKABLE bool registerComponentType(const IComponentTypeProvider *provider,
                                             QString *error = nullptr);
@@ -64,7 +68,20 @@ public:
                                           const QVariant &value);
     Q_INVOKABLE QString connectPorts(const QString &sourceId, const QString &targetId);
     Q_INVOKABLE bool validateGraph();
+    Q_INVOKABLE QVariantList validationErrors();
     Q_INVOKABLE bool clearGraph();
+    Q_INVOKABLE bool setConnectionOutputKey(const QString &connectionId, const QString &outputKey);
+    Q_INVOKABLE bool setGraphIdentity(const QString &identity);
+    Q_INVOKABLE QByteArray exportGraphComponentPackage(
+        const QString &identity, const QString &version, const QString &name,
+        const QVariantList &mappings, QString *error = nullptr);
+    Q_INVOKABLE bool importGraphComponentPackage(const QByteArray &bytes, QString *error = nullptr);
+    Q_INVOKABLE bool insertGraphComponentPackage(const QByteArray &bytes, const QString &instancePrefix,
+                                                 QString *error = nullptr);
+    bool exportGraphComponentPackageSnapshot(
+        const QString &identity, const QString &version, const QString &name,
+        const QVariantList &mappings, cme::package::v1::GraphComponentPackage *package,
+        QString *error = nullptr) const;
 
 private:
     void rebuildRegistries();
@@ -78,6 +95,7 @@ private:
     PropertySchemaRegistry m_propertySchemaRegistry;
     DynamicOptionsRegistry m_dynamicOptionsRegistry;
     ExportService m_exportService;
+    GraphComponentPackageService m_packageService;
 };
 
 #endif // COMPONENT_MAP_EDITOR_EDITOR_FACADE_H

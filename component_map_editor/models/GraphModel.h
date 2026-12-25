@@ -44,6 +44,8 @@ public:
     Q_INVOKABLE ConnectionModel* connectionById(const QString& id) const;
 
     Q_INVOKABLE void clear();
+    void replaceStateFrom(const GraphModel &source);
+    bool appendStateFrom(const GraphModel &source, const QString &instancePrefix = QString());
 
     // Batch-update mode: suppresses per-item componentsChanged/connectionsChanged
     // signals and skips duplicate-ID checks inside addComponent/addConnection.

@@ -58,3 +58,13 @@ build/*
 graphify-out/
 .ua/
 .vite/
+node_modules/
+dist/
+build/
+*.log
+.env*
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.idea/

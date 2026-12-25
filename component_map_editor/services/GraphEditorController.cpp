@@ -2,6 +2,8 @@
 
 #include <QUuid>
 #include <QSet>
+#include <QPointF>
+#include <QtMath>
 
 #include "adapters/PolicyAdapter.h"
 #include "commands/GraphCommands.h"
@@ -294,6 +296,20 @@ QString GraphEditorController::resolveConnectionTokenKey(const QString &sourceId
 // ---------------------------------------------------------------------------
 // createComponent
 // ---------------------------------------------------------------------------
+
+bool GraphEditorController::appendGraph(const GraphModel *source, const QString &instancePrefix)
+{
+    if (!m_graph || !m_undoStack || !source || source == m_graph)
+        return false;
+    if (!preCheckInvariants(QStringLiteral("appendGraph"), nullptr))
+        return false;
+    GraphModel candidate;
+    candidate.replaceStateFrom(*m_graph);
+    if (!candidate.appendStateFrom(*source, instancePrefix))
+        return false;
+    m_undoStack->pushReplaceGraphState(m_graph, &candidate);
+    return postCheckAndRollback(QStringLiteral("appendGraph"), nullptr);
+}
 
 QString GraphEditorController::createComponent(const QString &typeId, qreal x, qreal y)
 {
@@ -588,6 +604,47 @@ QString GraphEditorController::connectComponentsFromDrag(const QString &sourceId
 
     emit connectionCreated(connId, sourceId, targetId);
     return connId;
+}
+
+bool GraphEditorController::previewMoveBatch(const QVariantList &moves)
+{
+    if (!m_graph || moves.isEmpty())
+        return false;
+    QList<ComponentModel *> components;
+    QList<QPointF> positions;
+    for (const QVariant &value : moves) {
+        const QVariantMap move = value.toMap();
+        auto *component = m_graph->componentById(move.value(QStringLiteral("id")).toString());
+        bool validX = false;
+        bool validY = false;
+        const qreal x = move.value(QStringLiteral("newX")).toReal(&validX);
+        const qreal y = move.value(QStringLiteral("newY")).toReal(&validY);
+        if (!component || !validX || !validY || !qIsFinite(x) || !qIsFinite(y))
+            return false;
+        components.append(component);
+        positions.append(QPointF(x, y));
+    }
+    m_graph->beginBatchUpdate();
+    for (int i = 0; i < moves.size(); ++i) {
+        components.at(i)->setX(positions.at(i).x());
+        components.at(i)->setY(positions.at(i).y());
+    }
+    m_graph->endBatchUpdate();
+    return true;
+}
+
+bool GraphEditorController::previewResize(const QString &componentId, qreal x, qreal y,
+                                          qreal width, qreal height)
+{
+    auto *component = m_graph ? m_graph->componentById(componentId) : nullptr;
+    if (!component || !qIsFinite(x) || !qIsFinite(y) || !qIsFinite(width) || !qIsFinite(height)
+        || width < 1.0 || height < 1.0)
+        return false;
+    component->setX(x);
+    component->setY(y);
+    component->setWidth(width);
+    component->setHeight(height);
+    return true;
 }
 
 bool GraphEditorController::commitMoveBatch(const QVariantList &moves)

@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package cme.package.v1;
+
+import "deployment.proto";
+
+// Portable immutable snapshot for a reusable Graph Component.
+message GraphComponentPackage {
+  string identity = 1;
+  string version = 2;
+  string name = 3;
+  string description = 4;
+  cme.runtime.v1.GraphDefinition definition = 5;
+  repeated DataInterface data_interfaces = 6;
+  repeated ConfigurationInterface configuration_interfaces = 7;
+  repeated Dependency dependencies = 8;
+  bytes integrity_sha256 = 9;
+}
+
+message DataInterface {
+  string public_id = 1;
+  cme.runtime.v1.PortDirection direction = 2;
+  string message_type = 3;
+  string internal_instance_id = 4;
+  string internal_port_id = 5;
+}
+
+message ConfigurationInterface {
+  string public_id = 1;
+  string schema_json = 2;
+  string internal_instance_id = 3;
+  string internal_property_id = 4;
+}
+
+message Dependency {
+  string identity = 1;
+  string version = 2;
+}
+
+message PackageCatalogSnapshot {
+  string catalog_id = 1;
+  repeated GraphComponentPackage packages = 2;
+}
+
+message PackageStoreSnapshot {
+  repeated GraphComponentPackage packages = 1;
+  repeated PackageCatalogSnapshot catalogs = 2;
+}

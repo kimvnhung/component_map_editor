@@ -24,14 +24,19 @@ public:
     explicit RuntimeProcessGuard(QProcess *process) : m_process(process) {}
     ~RuntimeProcessGuard()
     {
+        if (!stop())
+            qWarning() << "Runtime child process could not be reaped during cleanup";
+    }
+
+    bool stop()
+    {
         if (!m_process || m_process->state() == QProcess::NotRunning)
-            return;
+            return true;
         m_process->terminate();
-        if (!m_process->waitForFinished(2000))
-        {
-            m_process->kill();
-            m_process->waitForFinished(2000);
-        }
+        if (m_process->waitForFinished(2000))
+            return true;
+        m_process->kill();
+        return m_process->waitForFinished(3000);
     }
 
 private:
@@ -208,8 +213,8 @@ void tst_RuntimeProcessPhase5::grpcVerticalSliceThroughProcess()
     QVERIFY(control->StopRuntime(&stopContext, stopRequest, &stopResponse).ok());
     QVERIFY(stopResponse.success());
 
-    runtime.kill();
-    QVERIFY2(runtime.waitForFinished(3000), "runtime process did not exit after kill");
+    // The test owns the process lifetime even when the RPC stop request succeeds.
+    QVERIFY2(runtimeGuard.stop(), "runtime process did not exit after graceful stop or kill");
 }
 
 QTEST_MAIN(tst_RuntimeProcessPhase5)

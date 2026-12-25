@@ -58,6 +58,11 @@ struct PortInfo
     PortDirection direction = PORT_DIRECTION_UNSPECIFIED;
     QString messageType;
 };
+
+struct ComponentInfo
+{
+    QString type;
+};
 }
 
 namespace cme::runtime
@@ -74,6 +79,7 @@ cme::runtime::v1::DeploymentValidationResult DeploymentValidator::validate(
 {
     DeploymentValidationResult result;
     QHash<QString, QHash<QString, PortInfo>> portsByInstance;
+    QHash<QString, QString> componentTypesByInstance;
     QSet<QString> componentIds;
     QSet<QString> connectionIds;
     QHash<QString, const GraphDefinition *> definitions;
@@ -166,6 +172,7 @@ cme::runtime::v1::DeploymentValidationResult DeploymentValidator::validate(
                      QStringLiteral("Component instance ID is duplicated."));
         }
         componentIds.insert(instanceId);
+        componentTypesByInstance.insert(instanceId, QString::fromStdString(component.component_type()));
 
         const bool isComposite = !component.composite_graph_id().empty()
                                  || !component.composite_graph_version().empty();
@@ -496,6 +503,18 @@ cme::runtime::v1::DeploymentValidationResult DeploymentValidator::validate(
                      (routePath + QStringLiteral(".message_type")).toUtf8().constData(),
                      QStringLiteral("Route message type does not match target port."));
         }
+
+        const QString outputKey = QString::fromStdString(route.output_key());
+        if (!outputKey.isEmpty() && m_registry && componentTypesByInstance.contains(sourceId))
+        {
+            const QStringList supportedKeys =
+                m_registry->definition(componentTypesByInstance.value(sourceId)).outputKeys;
+            if (!supportedKeys.isEmpty() && !supportedKeys.contains(outputKey))
+                addIssue(&result, "ROUTE_OUTPUT_KEY_UNSUPPORTED",
+                         (routePath + QStringLiteral(".output_key")).toUtf8().constData(),
+                         QStringLiteral("Route output key is not provided by the source component."));
+        }
+
     }
 
     bool hasError = false;

@@ -65,18 +65,24 @@ void tst_Phase6CutoverReadiness::exampleQmlAuthoringUsesPublishedOperations()
 {
     const QString mainQml = readTextFile(QStringLiteral("customize_example/qml/Main.qml"));
     QVERIFY2(!mainQml.isEmpty(), "Could not read customize example QML");
-    QVERIFY2(mainQml.contains(QStringLiteral("exportToJson")),
-             "Customize example must serialize graph state through the public export service");
-    QVERIFY2(mainQml.contains(QStringLiteral("importFromJson")),
-             "Customize example must restore graph state through the public export service");
+    QVERIFY2(mainQml.contains(QStringLiteral("exporter.exportToJsonFile(graph, file)")),
+             "File save must use the public export service");
+    QVERIFY2(mainQml.contains(QStringLiteral("exporter.importFromJsonFile(graph, file)")),
+             "File open must use the public export service");
+    QVERIFY2(mainQml.contains(QStringLiteral("exporter.importFromJson(graph, importDialog.jsonText)")),
+             "Paste import must use the public export service");
     QVERIFY2(mainQml.contains(QStringLiteral("editorManager.reloadComponentTypes()")),
              "Customize example must reload provider-backed component types through the manager");
     QVERIFY2(mainQml.contains(QStringLiteral("editorManager.deployAndActivate(")),
              "Customize example must deploy through the public manager API");
     QVERIFY2(mainQml.contains(QStringLiteral("editorManager.refreshRuntimeCatalog()")),
              "Customize example must refresh the runtime catalog through the public manager API");
-    QVERIFY2(mainQml.contains(QStringLiteral("validator.validationErrors(")),
-             "Customize example must request editor validation through the public service");
+    QVERIFY2(mainQml.contains(QStringLiteral("createComponentWithId(\"sample-ingest\", \"pipeline/ingest\"")),
+             "Sample pipeline must create components through the published controller");
+    QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.connectPorts(")),
+             "Sample pipeline must connect components through the published facade");
+    QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.validationErrors(")),
+             "Customize example must request editor validation through the public facade");
     QVERIFY2(!mainQml.contains(QStringLiteral("graph.addComponent")),
              "Customize example must not add components by direct domain mutation");
     QVERIFY2(!mainQml.contains(QStringLiteral("graph.addConnection")),
@@ -89,6 +95,46 @@ void tst_Phase6CutoverReadiness::exampleQmlAuthoringUsesPublishedOperations()
              "Customize example must not write component geometry directly");
     QVERIFY2(!mainQml.contains(QStringLiteral("component.y =")),
              "Customize example must not write component geometry directly");
+    QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.setGraphIdentity(")),
+             "Sample graph identity must be set through the public facade");
+    QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.setConnectionOutputKey(")),
+             "Output-key edits must use the undo-aware public facade");
+    QVERIFY2(mainQml.contains(QStringLiteral("sourceOutputProperties.map(")),
+             "Output-key choices must come from the selected source descriptor");
+    QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.clearGraph()")),
+             "Clear must use the public facade");
+    const QString canvasQml = readTextFile(QStringLiteral("component_map_editor/ui/qml/GraphCanvas.qml"));
+    const QString propertyPanelQml = readTextFile(QStringLiteral("component_map_editor/ui/qml/PropertyPanel.qml"));
+    QVERIFY2(!canvasQml.isEmpty(), "Could not read public GraphCanvas QML");
+    QVERIFY2(!propertyPanelQml.isEmpty(), "Could not read public PropertyPanel QML");
+    const QString componentItemQml = readTextFile(QStringLiteral("component_map_editor/ui/qml/ComponentItem.qml"));
+    QVERIFY2(!componentItemQml.isEmpty(), "Could not read public ComponentItem QML");
+    QVERIFY2(componentItemQml.contains(QStringLiteral("previewMoveBatch("))
+                 && componentItemQml.contains(QStringLiteral("previewResize("))
+                 && canvasQml.contains(QStringLiteral("previewMoveBatch(")),
+             "Live geometry previews must go through the public controller");
+    QVERIFY2(canvasQml.contains(QStringLiteral("commitMoveBatch("))
+                 && canvasQml.contains(QStringLiteral("commitResize(")),
+             "Canvas movement and resize must commit through the public controller");
+    QVERIFY2(!componentItemQml.contains(QStringLiteral("component.x ="))
+                 && !componentItemQml.contains(QStringLiteral("component.y ="))
+                 && !componentItemQml.contains(QStringLiteral("component.width ="))
+                 && !componentItemQml.contains(QStringLiteral("component.height =")),
+             "Component delegates must not mutate domain geometry directly");
+    QVERIFY2(!canvasQml.contains(QStringLiteral("component.x ="))
+                 && !canvasQml.contains(QStringLiteral("component.y =")),
+             "Canvas group movement must not mutate domain geometry directly");
+    QVERIFY2(canvasQml.contains(QStringLiteral("pushRemoveConnection("))
+                 && canvasQml.contains(QStringLiteral("pushRemoveComponent(")),
+             "Canvas deletion must use undo-aware public operations");
+    QVERIFY2(propertyPanelQml.contains(QStringLiteral("pushSetComponentProperty("))
+                 && propertyPanelQml.contains(QStringLiteral("pushSetConnectionProperty(")),
+             "Property edits must use undo-aware public operations");
+    QVERIFY2(!mainQml.contains(QStringLiteral("graph.addComponent"))
+                 && !mainQml.contains(QStringLiteral("graph.addConnection"))
+                 && !mainQml.contains(QStringLiteral("graph.removeComponent"))
+                 && !mainQml.contains(QStringLiteral("graph.removeConnection")),
+             "Example QML must not invoke direct graph mutation APIs");
 }
 
 void tst_Phase6CutoverReadiness::editorBuildSourcesExcludeExecutionStack()

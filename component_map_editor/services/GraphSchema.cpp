@@ -1,5 +1,7 @@
 #include "GraphSchema.h"
 
+#include <QJsonArray>
+
 namespace GraphSchema
 {
 
@@ -289,6 +291,11 @@ ComponentModel* componentFromCanonicalJson(const QJsonObject& obj)
     component->setComponentVersion(obj[Keys::componentVersion()].toString());
     component->setMetadataSnapshot(obj[Keys::componentMetadataSnapshot()].toString());
     component->setDescriptorMetadata(obj.value(QStringLiteral("descriptorMetadata")).toObject().toVariantMap());
+    component->setPorts(obj.value(QStringLiteral("ports")).toArray().toVariantList());
+    const QVariantMap descriptor = component->descriptorMetadata();
+    component->setProperties(descriptor.value(QStringLiteral("properties")).toList());
+    component->setOutputProperties(descriptor.value(QStringLiteral("outputProperties")).toList());
+    component->setExecutionMetadata(descriptor.value(QStringLiteral("executionMetadata")).toMap());
 
     const QJsonObject propsObj = obj[Keys::properties()].toObject();
     for (auto it = propsObj.begin(); it != propsObj.end(); ++it)

@@ -929,6 +929,35 @@ set_tests_properties(tst_RuntimeProcessPhase5 PROPERTIES TIMEOUT 20)
 
 # Phase 5 intentionally uses localhost plaintext gRPC without streaming or TLS.
 
+# ── Graph Component portable package contract and store ──────────────────────
+qt_add_executable(tst_GraphComponentPackage
+    tst_GraphComponentPackage.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizecomponenttypeprovider.cpp
+    ${CMAKE_SOURCE_DIR}/component_map_editor/extensions/contracts/GraphComponentPackageContract.cpp
+)
+
+target_link_libraries(tst_GraphComponentPackage
+    PRIVATE
+        Qt6::Test
+        cme_editor_ui_module
+        cme_runtime_core
+        cme_proto
+)
+
+target_include_directories(tst_GraphComponentPackage
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/component_map_editor
+        ${CMAKE_SOURCE_DIR}/component_map_runtime/include
+        ${CMAKE_SOURCE_DIR}/customize_example/src
+        ${CMAKE_BINARY_DIR}/proto
+)
+
+add_test(
+    NAME tst_GraphComponentPackage
+    COMMAND tst_GraphComponentPackage
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
 # ── Phase 6: Nested graph / composite component contract ─────────────────────
 qt_add_executable(tst_RuntimeNestedGraphPhase6
     tst_RuntimeNestedGraphPhase6.cpp

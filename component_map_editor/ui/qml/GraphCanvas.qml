@@ -577,12 +577,14 @@ Item {
                 var component = root.graph.componentById(componentId);
                 var base = root.groupMoveBaseCenters[componentId];
                 if (component && base) {
+                    var dx = anchorComponent.x - root.groupMoveAnchorStart.x;
+                    var dy = anchorComponent.y - root.groupMoveAnchorStart.y;
                     batchedMoves.push({
                         "id": componentId,
                         "oldX": base.x,
                         "oldY": base.y,
-                        "newX": component.x,
-                        "newY": component.y
+                        "newX": base.x + dx,
+                        "newY": base.y + dy
                     });
                 }
             }
@@ -839,24 +841,6 @@ Item {
         }
         root.groupMoveBaseCenters = snapshot;
         root.groupMoveActive = true;
-    }
-
-    function updateGroupMove(anchorComponent) {
-        if (!root.groupMoveActive || !anchorComponent || !root.graph)
-            return;
-        var dx = anchorComponent.x - root.groupMoveAnchorStart.x;
-        var dy = anchorComponent.y - root.groupMoveAnchorStart.y;
-        for (var i = 0; i < root.selectedComponentIds.length; ++i) {
-            var id = root.selectedComponentIds[i];
-            if (id === anchorComponent.id)
-                continue;
-            var component = root.graph.componentById(id);
-            var base = root.groupMoveBaseCenters[id];
-            if (component && base) {
-                component.x = base.x + dx;
-                component.y = base.y + dy;
-            }
-        }
     }
 
     function endGroupMove() {
@@ -1189,6 +1173,7 @@ Item {
                         selected: root.selectedComponent === modelData || root.componentIsSelected(modelData)
                         renderVisuals: false
                         undoStack: root.undoStack
+                        graphEditorController: root.graphEditorController
 
                         onFocusedChanged: {
                             delegateRoot.keepAlive = focused;
@@ -1245,13 +1230,28 @@ Item {
                                 var nextMoveStart = root.moveStartPositions;
                                 nextMoveStart[modelData.id] = Qt.point(modelData.x, modelData.y);
                                 root.moveStartPositions = nextMoveStart;
+                                root.groupMoveAnchorStart = Qt.point(modelData.x, modelData.y);
                                 root.beginGroupMove(modelData);
                                 if (root.telemetry)
                                     root.telemetry.notifyDragStarted();
                             }
                         }
                         onMoved: {
-                            root.updateGroupMove(modelData);
+                            if (root.groupMoveActive && root.graphEditorController) {
+                                var dx = modelData.x - root.groupMoveAnchorStart.x;
+                                var dy = modelData.y - root.groupMoveAnchorStart.y;
+                                var moves = [];
+                                for (var i = 0; i < root.selectedComponentIds.length; ++i) {
+                                    var id = root.selectedComponentIds[i];
+                                    if (id === modelData.id)
+                                        continue;
+                                    var base = root.groupMoveBaseCenters[id];
+                                    if (base)
+                                        moves.push({"id": id, "newX": base.x + dx, "newY": base.y + dy});
+                                }
+                                if (moves.length > 0)
+                                    root.graphEditorController.previewMoveBatch(moves);
+                            }
                             connectionCanvas.repaint();
                             if (root.telemetry)
                                 root.telemetry.notifyDragMoved();

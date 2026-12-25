@@ -64,25 +64,41 @@ public:
         valid.set_schema_version(1);
         cme::pipeline::v1::RecordBatch rejected;
         rejected.set_schema_version(1);
-        if (m_type == QStringLiteral("pipeline/transform"))
+        if (m_type == QStringLiteral("pipeline/ingest")) {
+            const QString requestedDataset = context.property(QStringLiteral("datasetId"), QStringLiteral("included-records-v1"));
+            if (requestedDataset != QStringLiteral("included-records-v1")) {
+                context.setFailure({QStringLiteral("PIPELINE_DATASET_UNAVAILABLE"),
+                                    QStringLiteral("Included dataset is unavailable: %1").arg(requestedDataset),
+                                    event.eventId, context.componentId()});
+                return;
+            }
+            valid = std::move(batch);
+        }
+        else if (m_type == QStringLiteral("pipeline/transform"))
         {
-            for (auto &record : *batch.mutable_records())
-            {
-                QString name = QString::fromStdString(record.name()).trimmed().toUpper();
-                record.set_name(name.toStdString());
+            if (context.property(QStringLiteral("normalizeName"), QStringLiteral("true")) == QStringLiteral("true")) {
+                for (auto &record : *batch.mutable_records()) {
+                    const QString name = QString::fromStdString(record.name()).trimmed().toUpper();
+                    record.set_name(name.toStdString());
+                }
             }
             valid = std::move(batch);
         }
         else if (m_type == QStringLiteral("pipeline/validate"))
         {
+            const bool rejectNegative = context.property(QStringLiteral("rejectNegativeAmounts"), QStringLiteral("true")) == QStringLiteral("true");
+            const bool rejectInactive = context.property(QStringLiteral("rejectInactiveRecords"), QStringLiteral("true")) == QStringLiteral("true");
             for (const auto &record : batch.records())
             {
-                if (record.record_id().empty() || record.name().empty() || record.amount() < 0.0 || !record.active())
+                const bool invalid = record.record_id().empty() || record.name().empty()
+                    || (rejectNegative && record.amount() < 0.0) || (rejectInactive && !record.active());
+                if (invalid)
                 {
                     auto *out = rejected.add_records();
                     *out = record;
                     out->set_rejected(true);
-                    out->set_rejection_reason(record.amount() < 0.0 ? "amount must be non-negative" : "record is inactive or incomplete");
+                    out->set_rejection_reason((rejectNegative && record.amount() < 0.0)
+                        ? "amount must be non-negative" : "record is inactive or incomplete");
                 }
                 else
                     *valid.add_records() = record;

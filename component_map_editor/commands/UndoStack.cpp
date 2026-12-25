@@ -29,8 +29,8 @@ bool isConnectionPropertyUndoable(const QString& name)
     static const QSet<QString> kAllowed{
         GraphSchema::Keys::connectionId(),        GraphSchema::Keys::connectionSourceId(),
         GraphSchema::Keys::connectionTargetId(),  GraphSchema::Keys::connectionLabel(),
-        GraphSchema::Keys::connectionTokenKey(),  GraphSchema::Keys::connectionSourceSide(),
-        GraphSchema::Keys::connectionTargetSide()};
+        GraphSchema::Keys::connectionOutputKey(), GraphSchema::Keys::connectionTokenKey(),
+        GraphSchema::Keys::connectionSourceSide(), GraphSchema::Keys::connectionTargetSide()};
     return kAllowed.contains(name);
 }
 
@@ -207,7 +207,8 @@ void UndoStack::pushSetConnectionProperty(ConnectionModel* connection, const QSt
         return;
 
     const QByteArray propertyUtf8 = propertyName.toUtf8();
-    const QVariant oldValue = connection->property(propertyUtf8.constData());
+    const QVariant oldValue = propertyName == GraphSchema::Keys::connectionOutputKey()
+        ? QVariant(connection->outputKey()) : connection->property(propertyUtf8.constData());
     if (oldValue == newValue)
         return;
 
@@ -225,6 +226,12 @@ void UndoStack::pushSetGraphProperty(GraphModel* graph, const QString& propertyN
         return;
 
     push(new SetGraphPropertyCommand(graph, propertyUtf8, oldValue, newValue));
+}
+
+void UndoStack::pushReplaceGraphState(GraphModel *graph, const GraphModel *replacement)
+{
+    if (!graph || !replacement) return;
+    push(new ReplaceGraphStateCommand(graph, *replacement));
 }
 
 void UndoStack::pushClearGraph(GraphModel* graph)

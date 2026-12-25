@@ -1,7 +1,13 @@
 #include "componentmapeditormanager.h"
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <pipeline_record.pb.h>
 
 #include "services/DeploymentGraphExporter.h"
 #include <QDir>
+#include <QUuid>
 #include <QTimer>
 #include <base_log.h>
 #include "extensions/contracts/ExtensionContractRegistry.h"
@@ -25,8 +31,16 @@ ComponentMapEditorManager::ComponentMapEditorManager(QObject *parent)
     m_runtimePollTimer->start();
 }
 
+ComponentMapEditorManager::ComponentMapEditorManager(const QString &packageStorePath, QObject *parent)
+    : ComponentMapEditorManager(parent)
+{
+    configureGraphComponentPackageStore(packageStorePath);
+}
+
 ComponentMapEditorManager::~ComponentMapEditorManager()
 {
+    if (m_runtimePollTimer)
+        m_runtimePollTimer->stop();
     delete m_ruleHotReloadService;
     m_ruleHotReloadService = nullptr;
 
@@ -177,6 +191,9 @@ bool ComponentMapEditorManager::deployAndActivate(GraphModel *graph, const QStri
 
     cme::editor::DeploymentGraphExporter::Options options;
     options.graphVersion = graphVersion;
+    options.runtimePropertyNames = {QStringLiteral("datasetId"), QStringLiteral("normalizeName"),
+                                    QStringLiteral("rejectNegativeAmounts"),
+                                    QStringLiteral("rejectInactiveRecords")};
 
     cme::runtime::v1::DeploymentGraph deployment;
     QString error;
@@ -196,8 +213,79 @@ bool ComponentMapEditorManager::deployAndActivate(GraphModel *graph, const QStri
         return false;
     }
 
+    m_packageDeploymentPins.clear();
+    m_packageDeploymentPins.insert(m_pendingPackageVersions);
+    m_pendingPackageVersions.clear();
     m_runtimeLastError.clear();
     return refreshRuntimeStatus();
+}
+
+bool ComponentMapEditorManager::publishPipelineRecords(const QString &componentId,
+                                                       const QString &recordsJson)
+{
+    const QJsonDocument document = QJsonDocument::fromJson(recordsJson.toUtf8());
+    if (!document.isArray()) {
+        m_runtimeLastError = QStringLiteral("Sample records must be a JSON array.");
+        emit runtimeStatusChanged();
+        return false;
+    }
+    cme::pipeline::v1::RecordBatch batch;
+    batch.set_schema_version(1);
+    for (const auto &value : document.array()) {
+        if (!value.isObject()) {
+            m_runtimeLastError = QStringLiteral("Each sample record must be a JSON object.");
+            emit runtimeStatusChanged();
+            return false;
+        }
+        const QJsonObject record = value.toObject();
+        auto *item = batch.add_records();
+        item->set_record_id(record.value(QStringLiteral("recordId")).toString().toStdString());
+        item->set_name(record.value(QStringLiteral("name")).toString().toStdString());
+        item->set_amount(record.value(QStringLiteral("amount")).toDouble());
+        item->set_active(record.value(QStringLiteral("active")).toBool());
+    }
+    std::string bytes;
+    batch.SerializeToString(&bytes);
+    return publishRuntimeEvent(QStringLiteral("included-records-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)),
+                               componentId, QStringLiteral("cme.pipeline.v1.RecordBatch"),
+                               QByteArray(bytes.data(), static_cast<int>(bytes.size())));
+}
+
+QVariantMap ComponentMapEditorManager::runtimePipelineRecordSummary(
+    const QString &validComponentId, const QString &rejectedComponentId)
+{
+    QVariantMap result;
+    const QList<QPair<QString, QString>> resultComponents = {
+        qMakePair(QStringLiteral("valid"), validComponentId),
+        qMakePair(QStringLiteral("rejected"), rejectedComponentId)};
+    for (const auto &pair : resultComponents) {
+        const QVariantMap status = runtimeComponentStatus(pair.second);
+        if (!m_runtimeLastError.isEmpty())
+            return {};
+        if (!status.value(QStringLiteral("found")).toBool()) {
+            m_runtimeLastError = QStringLiteral("Core has no result for component %1.").arg(pair.second);
+            emit runtimeStatusChanged();
+            return {};
+        }
+        cme::pipeline::v1::RecordBatch batch;
+        const QByteArray state = status.value(QStringLiteral("state")).toByteArray();
+        if (!batch.ParseFromArray(state.constData(), state.size()) || batch.schema_version() != 1) {
+            m_runtimeLastError = QStringLiteral("Core result at %1 is not a supported RecordBatch.").arg(pair.second);
+            emit runtimeStatusChanged();
+            return {};
+        }
+        QVariantList records;
+        for (const auto &record : batch.records()) {
+            records.append(QVariantMap{{QStringLiteral("recordId"), QString::fromStdString(record.record_id())},
+                                       {QStringLiteral("name"), QString::fromStdString(record.name())},
+                                       {QStringLiteral("amount"), record.amount()},
+                                       {QStringLiteral("active"), record.active()},
+                                       {QStringLiteral("rejected"), record.rejected()},
+                                       {QStringLiteral("reason"), QString::fromStdString(record.rejection_reason())}});
+        }
+        result.insert(pair.first, records);
+    }
+    return result;
 }
 
 bool ComponentMapEditorManager::publishRuntimeEvent(const QString &eventId,
@@ -344,6 +432,126 @@ QVariantList ComponentMapEditorManager::runtimeRejections(int limit)
     return result;
 }
 
+QStringList ComponentMapEditorManager::takePackageLatestChanges()
+{
+    const QStringList changes = m_packageStore.takeLatestChanges();
+    if (!changes.isEmpty())
+        emit runtimeStatusChanged();
+    return changes;
+}
+
+bool ComponentMapEditorManager::configureGraphComponentPackageStore(const QString &filePath)
+{
+    QString error;
+    if (!m_packageStore.setStoragePath(filePath, &error)) {
+        m_runtimeLastError = error;
+        emit runtimeStatusChanged();
+        return false;
+    }
+    m_runtimeLastError.clear();
+    emit runtimeStatusChanged();
+    return true;
+}
+
+bool ComponentMapEditorManager::publishGraphComponentPackage(const QByteArray &packageBytes)
+{
+    QString error;
+    if (!m_packageStore.importPackage(packageBytes, &error)) {
+        m_runtimeLastError = error;
+        emit runtimeStatusChanged();
+        return false;
+    }
+    m_runtimeLastError.clear();
+    emit runtimeStatusChanged();
+    return true;
+}
+
+bool ComponentMapEditorManager::publishGraphComponentCatalog(
+    const QString &catalogId, const QVariantList &packageBytes)
+{
+    QList<cme::package::v1::GraphComponentPackage> packages;
+    for (const QVariant &value : packageBytes) {
+        cme::package::v1::GraphComponentPackage package;
+        const QByteArray bytes = value.toByteArray();
+        if (!package.ParseFromArray(bytes.constData(), bytes.size())) {
+            m_runtimeLastError = QStringLiteral("Catalog item is not a valid package envelope.");
+            emit runtimeStatusChanged();
+            return false;
+        }
+        packages.append(std::move(package));
+    }
+    QString error;
+    if (!m_packageStore.publishCatalog(catalogId, packages, &error)) {
+        m_runtimeLastError = error;
+        emit runtimeStatusChanged();
+        return false;
+    }
+    m_runtimeLastError.clear();
+    emit runtimeStatusChanged();
+    return true;
+}
+
+QVariantList ComponentMapEditorManager::graphComponentCatalog(const QString &catalogId) const
+{
+    QVariantList result;
+    for (const auto &package : m_packageStore.catalog(catalogId)) {
+        result.append(QVariantMap{{QStringLiteral("identity"), QString::fromStdString(package.identity())},
+                                  {QStringLiteral("version"), QString::fromStdString(package.version())},
+                                  {QStringLiteral("name"), QString::fromStdString(package.name())},
+                                  {QStringLiteral("description"), QString::fromStdString(package.description())}});
+    }
+    return result;
+}
+
+QByteArray ComponentMapEditorManager::exportGraphComponentPackage(
+    const QString &identity, const QString &version)
+{
+    QString error;
+    const QByteArray bytes = m_packageStore.exportPackage(identity, version, &error);
+    m_runtimeLastError = error;
+    emit runtimeStatusChanged();
+    return bytes;
+}
+
+bool ComponentMapEditorManager::importGraphComponentPackage(const QByteArray &packageBytes)
+{
+    return publishGraphComponentPackage(packageBytes);
+}
+
+QByteArray ComponentMapEditorManager::exportGraphComponentPackageForVersion(
+    const QString &identity, const QString &version)
+{
+    return m_packageStore.exportPackage(identity, version, &m_runtimeLastError);
+}
+
+QVariantList ComponentMapEditorManager::resolveGraphComponentPackages(
+    const QString &identity, const QString &versionOrLatest)
+{
+    cme::runtime::GraphComponentPackageResolver resolver(&m_packageStore);
+    QHash<QString, QString> requestedPins = m_packageDeploymentPins;
+    requestedPins.insert(m_pendingPackageVersions);
+    if (versionOrLatest == QStringLiteral("latest"))
+        resolver.pin(requestedPins);
+    const auto resolved = resolver.resolve(identity, versionOrLatest);
+    if (resolved.diagnostics.isEmpty() && versionOrLatest == QStringLiteral("latest"))
+        m_pendingPackageVersions.insert(resolved.resolvedVersions);
+    QVariantList result;
+    for (const auto &package : resolved.packages) {
+        result.append(QVariantMap{{QStringLiteral("identity"), QString::fromStdString(package.identity())},
+                                  {QStringLiteral("requestedVersion"), versionOrLatest},
+                                  {QStringLiteral("version"), QString::fromStdString(package.version())}});
+    }
+    m_runtimeLastError = resolved.diagnostics.join(QStringLiteral("; "));
+    emit runtimeStatusChanged();
+    return result;
+}
+
+void ComponentMapEditorManager::clearPackageDeploymentPins()
+{
+    m_packageDeploymentPins.clear();
+    m_pendingPackageVersions.clear();
+}
+
 bool ComponentMapEditorManager::startRuntime()
 {
     if (!m_runtimeClient)
@@ -373,7 +581,10 @@ bool ComponentMapEditorManager::stopRuntime()
         return false;
     }
 
-    return refreshRuntimeStatus();
+    const bool refreshed = refreshRuntimeStatus();
+    if (refreshed && m_runtimeStatus == QStringLiteral("stopped"))
+        clearPackageDeploymentPins();
+    return refreshed;
 }
 
 void ComponentMapEditorManager::setExtensionContractRegistry(std::unique_ptr<ExtensionContractRegistry> registry)

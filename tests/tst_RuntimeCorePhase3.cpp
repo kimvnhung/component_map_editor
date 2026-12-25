@@ -129,6 +129,7 @@ private slots:
     void stoppedRuntimeRejectsNewEvents();
     void recordPipelineRoutesValidatedAndRejectedBatches();
     void deploymentRejectsPipelineRoutePayloadMismatch();
+    void deploymentRejectsUnsupportedPipelineOutputKey();
 
 };
 
@@ -232,6 +233,47 @@ void tst_RuntimeCorePhase3::recordPipelineRoutesValidatedAndRejectedBatches()
     QCOMPARE(rejected.records(0).record_id(), std::string("R-1003"));
     QCOMPARE(rejected.records(0).rejection_reason(), std::string("amount must be non-negative"));
     QVERIFY(fixture.engine.stop(&error));
+}
+
+void tst_RuntimeCorePhase3::deploymentRejectsUnsupportedPipelineOutputKey()
+{
+    RuntimeFixture fixture;
+    QString error;
+    QVERIFY2(fixture.registry.registerExtension(cme::runtime::makeRecordPipelineExtension(), &error),
+             qPrintable(error));
+    cme::runtime::v1::DeploymentGraph graph;
+    graph.set_graph_version("pipeline-invalid-output-key");
+    auto *source = graph.add_components();
+    source->set_instance_id("validator");
+    source->set_component_type("pipeline/validate");
+    source->set_state_schema_version(1);
+    auto *sourcePort = source->add_ports();
+    sourcePort->set_port_id("records-out");
+    sourcePort->set_direction(cme::runtime::v1::PORT_DIRECTION_OUTPUT);
+    sourcePort->set_message_type("cme.pipeline.v1.RecordBatch");
+    auto *target = graph.add_components();
+    target->set_instance_id("export");
+    target->set_component_type("pipeline/export");
+    target->set_state_schema_version(1);
+    auto *targetPort = target->add_ports();
+    targetPort->set_port_id("records-in");
+    targetPort->set_direction(cme::runtime::v1::PORT_DIRECTION_INPUT);
+    targetPort->set_message_type("cme.pipeline.v1.RecordBatch");
+    auto *route = graph.add_routes();
+    route->set_connection_id("invalid-key");
+    route->set_source_instance_id("validator");
+    route->set_source_port_id("records-out");
+    route->set_target_instance_id("export");
+    route->set_target_port_id("records-in");
+    route->set_message_type("cme.pipeline.v1.RecordBatch");
+    route->set_output_key("unknown");
+    route->set_enabled(true);
+    const auto result = fixture.deployment.deploy(graph);
+    QVERIFY(!result.valid());
+    bool foundUnsupportedKey = false;
+    for (const auto &issue : result.issues())
+        foundUnsupportedKey |= issue.code() == "ROUTE_OUTPUT_KEY_UNSUPPORTED";
+    QVERIFY(foundUnsupportedKey);
 }
 
 void tst_RuntimeCorePhase3::deploymentRejectsPipelineRoutePayloadMismatch()

@@ -10,6 +10,7 @@ ResizableItem {
     property bool selected: false
     property bool renderVisuals: true
     property UndoStack undoStack: null
+    property GraphEditorController graphEditorController: null
     property real viewZoom: 1.0
     readonly property int defaultComponentWidth: 96
     readonly property int defaultComponentHeight: 96
@@ -19,6 +20,26 @@ ResizableItem {
                                       || root.component.shape === "rounded"
 
     property bool focused: false
+
+    onMoved: {
+        if (!root.graphEditorController || !root.component)
+            return
+        const x = root.x + root.width / 2
+        const y = itemTopToModelY(root.y)
+        root.graphEditorController.previewMoveBatch([{
+            "id": root.component.id,
+            "newX": x,
+            "newY": y
+        }])
+    }
+    onResized: {
+        if (!root.graphEditorController || !root.component)
+            return
+        root.graphEditorController.previewResize(root.component.id,
+                                                 root.x + root.width / 2,
+                                                 itemTopToModelY(root.y),
+                                                 root.width, root.height)
+    }
 
     minItemWidth: minComponentWidth
     minItemHeight: minComponentHeight
@@ -68,22 +89,6 @@ ResizableItem {
         focused = selected || connectionHandler.arrowActivated
     }
 
-    // Writes item geometry back to the model.
-    // Item x/y are top-left in componentLayer coordinates.
-    // Model x/y store the component center in world coordinates.
-    // Therefore:
-    //   modelCenterX = itemX + width/2
-    //   modelCenterY = itemY + height/2
-    // Width/height are copied as-is.
-    function syncModelFromItemGeometry() {
-        if (!root.component)
-            return
-        root.component.x = root.x + root.width / 2
-        root.component.y = itemTopToModelY(root.y)
-        root.component.width = root.width
-        root.component.height = root.height
-    }
-
     function syncItemFromModelGeometry() {
         if (!root.component || root.moving || root.resizing)
             return
@@ -93,11 +98,6 @@ ResizableItem {
         root.x = root.component.x - root.width / 2
         root.y = modelYToItemTop(root.component.y)
     }
-
-    onMoved: syncModelFromItemGeometry()
-    onMoveFinished: syncModelFromItemGeometry()
-    onResized: syncModelFromItemGeometry()
-    onResizeFinished: syncModelFromItemGeometry()
 
     Component.onCompleted: syncItemFromModelGeometry()
 

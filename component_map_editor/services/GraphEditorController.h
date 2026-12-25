@@ -77,6 +77,7 @@ public:
                                               const QString &typeId,
                                               qreal x,
                                               qreal y);
+    Q_INVOKABLE bool appendGraph(const GraphModel *source, const QString &instancePrefix = QString());
 
     // Creates a component for palette/menu flows with explicit visual fields.
     // Width/height <= 0 fallback to type defaults.
@@ -118,6 +119,10 @@ public:
                                                   const QString &preferredConnectionId = QString(),
                                                   const QString &fallbackLabel = QStringLiteral("path A"));
 
+    // Applies finite live drag geometry through the controller boundary without recording each pointer tick.
+    Q_INVOKABLE bool previewMoveBatch(const QVariantList &moves);
+    Q_INVOKABLE bool previewResize(const QString &componentId, qreal x, qreal y,
+                                   qreal width, qreal height);
     // Commits grouped move operations through UndoStack command batching.
     Q_INVOKABLE bool commitMoveBatch(const QVariantList &moves);
 

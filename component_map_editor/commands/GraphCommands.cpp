@@ -470,14 +470,20 @@ void SetConnectionPropertyCommand::redo()
 {
     if (!m_connection)
         return;
-    m_connection->setProperty(m_propertyName.constData(), m_newValue);
+    if (m_propertyName == QByteArrayLiteral("outputKey"))
+        m_connection->setOutputKey(m_newValue.toString());
+    else
+        m_connection->setProperty(m_propertyName.constData(), m_newValue);
 }
 
 void SetConnectionPropertyCommand::undo()
 {
     if (!m_connection)
         return;
-    m_connection->setProperty(m_propertyName.constData(), m_oldValue);
+    if (m_propertyName == QByteArrayLiteral("outputKey"))
+        m_connection->setOutputKey(m_oldValue.toString());
+    else
+        m_connection->setProperty(m_propertyName.constData(), m_oldValue);
 }
 
 bool SetConnectionPropertyCommand::mergeWith(const GraphCommand* newer)
@@ -490,6 +496,24 @@ bool SetConnectionPropertyCommand::mergeWith(const GraphCommand* newer)
 
     m_newValue = cmd->m_newValue;
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// ReplaceGraphStateCommand
+// ---------------------------------------------------------------------------
+ReplaceGraphStateCommand::ReplaceGraphStateCommand(GraphModel *graph, const GraphModel &replacement)
+    : GraphCommand(QObject::tr("Insert Graph Component")), m_graph(graph)
+{
+    if (graph) m_before.replaceStateFrom(*graph);
+    m_after.replaceStateFrom(replacement);
+}
+void ReplaceGraphStateCommand::undo()
+{
+    if (m_graph) m_graph->replaceStateFrom(m_before);
+}
+void ReplaceGraphStateCommand::redo()
+{
+    if (m_graph) m_graph->replaceStateFrom(m_after);
 }
 
 // ---------------------------------------------------------------------------

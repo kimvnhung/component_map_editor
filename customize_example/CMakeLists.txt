@@ -69,6 +69,7 @@ list(FILTER SOURCE_FILES EXCLUDE REGEX ".*(ExecutionSemanticsProvider|customizee
 
 qt_add_qml_module(customize_example_app
     URI customize_example
+    RESOURCE_PREFIX /qt/qml
     VERSION 1.0
     QML_FILES
         ${QML_FILES}
@@ -101,7 +102,8 @@ target_include_directories(customize_example_app
 
 target_compile_definitions(customize_example_app
     PRIVATE
-    LOG_TAG="CMECustomizeExample"
+        CUSTOMIZE_SAMPLE_RECORDS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/src/fixtures/sample_records.json"
+        LOG_TAG="CMECustomizeExample"
         EXAMPLE_EXTENSION_MANIFEST_DIR="${EXAMPLE_EXTENSION_MANIFEST_DIR}"
         EXAMPLE_EXTENSION_RULE_FILE="${EXAMPLE_EXTENSION_RULE_FILE}"
 )

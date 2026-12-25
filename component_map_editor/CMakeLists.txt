@@ -21,6 +21,7 @@ set(COMPONENT_MAP_EDITOR_HEADERS
     EditorFacade.h
     extensions/common.h
     extensions/contracts/ExtensionApiVersion.h
+    extensions/contracts/GraphComponentPackageContract.h
     extensions/contracts/ExtensionContractRegistry.h
     extensions/contracts/ExtensionManifest.h
     extensions/contracts/IActionProvider.h
@@ -75,6 +76,7 @@ set(COMPONENT_MAP_EDITOR_HEADERS
     routing/RoutingHelpers.h
     services/DeploymentGraphExporter.h
     services/ExportService.h
+    services/GraphComponentPackageService.h
     services/GraphEditorController.h
     services/GraphSchema.h
     services/InvariantChecker.h
@@ -105,6 +107,7 @@ set(COMPONENT_MAP_EDITOR_SOURCES
     EditorFacade.cpp
     extensions/common.cpp
     extensions/contracts/ExtensionApiVersion.cpp
+    extensions/contracts/GraphComponentPackageContract.cpp
     extensions/contracts/ExtensionContractRegistry.cpp
     extensions/contracts/ExtensionManifest.cpp
     extensions/contracts/IValidationProvider.cpp
@@ -151,6 +154,7 @@ set(COMPONENT_MAP_EDITOR_SOURCES
     routing/RoutingHelpers.cpp
     services/DeploymentGraphExporter.cpp
     services/ExportService.cpp
+    services/GraphComponentPackageService.cpp
     services/GraphEditorController.cpp
     services/GraphSchema.cpp
     services/InvariantChecker.cpp
@@ -247,6 +251,7 @@ target_link_libraries(cme_editor_core
         cme_proto
         cme_runtime_proto
         cme_runtime_client
+        cme_runtime_core
         base_log
         QmlFontAwesome::QmlFontAwesome
 )

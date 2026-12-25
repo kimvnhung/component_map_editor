@@ -16,6 +16,8 @@
 #include <extensions/contracts/IValidationProvider.h>
 
 #include <QDebug>
+#include <QStandardPaths>
+#include <QFile>
 #include <memory>
 #include <stdexcept>
 
@@ -65,7 +67,22 @@ int main(int argc, char* argv[])
         return -1;
     }
 
+    const QString packageStorePath = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+        + QStringLiteral("/graph-component-packages.pb");
+    if (!manager->configureGraphComponentPackageStore(packageStorePath)) {
+        qCritical() << "Failed to configure Graph Component package store:" << manager->runtimeLastError();
+        return -1;
+    }
+
+    QFile sampleRecordsFile(QStringLiteral(CUSTOMIZE_SAMPLE_RECORDS_FILE));
+    if (!sampleRecordsFile.open(QIODevice::ReadOnly)) {
+        qCritical() << "Failed to load included sample records:" << sampleRecordsFile.errorString();
+        return -1;
+    }
+
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"),
+                                              QString::fromUtf8(sampleRecordsFile.readAll()));
     engine.rootContext()->setContextProperty(QStringLiteral("editorFacade"), &facade);
     engine.rootContext()->setContextProperty(QStringLiteral("editorManager"), manager.get());
 
