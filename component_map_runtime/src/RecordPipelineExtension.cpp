@@ -137,8 +137,8 @@ RuntimeComponentDefinition definition(const QString &type, const QString &inputP
     descriptor.execution.inputRequirements = result.inputMessageTypes;
     descriptor.execution.outputGuarantees = result.outputMessageTypes;
     descriptor.execution.errorBehavior = QStringLiteral("structured");
-    descriptor.ports.append({inputPort, QStringLiteral("input"), QString::fromLatin1(kBatchType), QStringLiteral("single"), true, inputPort, {}});
-    descriptor.ports.append({outputPort, QStringLiteral("output"), QString::fromLatin1(kBatchType), QStringLiteral("single"), false, outputPort, {}});
+    descriptor.ports.append({QStringLiteral("input"), QStringLiteral("input"), QString::fromLatin1(kBatchType), QStringLiteral("single"), true, inputPort, {}});
+    descriptor.ports.append({QStringLiteral("output"), QStringLiteral("output"), QString::fromLatin1(kBatchType), QStringLiteral("single"), false, outputPort, {}});
     result.hasDescriptor = true;
     return result;
 }

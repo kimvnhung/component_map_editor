@@ -1,0 +1,8 @@
+{
+  "enabledPlugins": {
+    "cli-anything@cli-anything": true,
+    "image-diet@sergical": true,
+    "claude-vision-bridge@brein-claude-tools": true,
+    "ponytail@ponytail": true
+  }
+}

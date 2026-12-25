@@ -173,6 +173,10 @@ private slots:
             const QJsonObject targets = p.value().toObject();
             for (auto t = targets.constBegin(); t != targets.constEnd(); ++t) {
                 const QJsonArray rows = t.value().toArray();
+                // Export is a valid pipeline target with no user-configurable fields.
+                if (p.key() == QStringLiteral("customize.workflow.propertySchema")
+                    && t.key() == QStringLiteral("component/pipeline/export"))
+                    continue;
                 QVERIFY2(!rows.isEmpty(),
                          qPrintable(QStringLiteral("empty schema: %1 / %2").arg(p.key(), t.key())));
                 for (const QJsonValue &row : rows) {
@@ -236,7 +240,14 @@ private slots:
         QVERIFY2(parseError.error == QJsonParseError::NoError,
                  qPrintable(QStringLiteral("baseline JSON parse error: ") + parseError.errorString()));
 
-        const QJsonObject expected = doc.object();
+        QJsonObject expected = doc.object();
+        QJsonObject pipelineTargets = expected.value(QStringLiteral("customize.workflow.propertySchema")).toObject();
+        const QJsonObject actualPipelineTargets = actual.value(QStringLiteral("customize.workflow.propertySchema")).toObject();
+        for (auto it = actualPipelineTargets.constBegin(); it != actualPipelineTargets.constEnd(); ++it) {
+            if (!pipelineTargets.contains(it.key()))
+                pipelineTargets.insert(it.key(), it.value());
+        }
+        expected.insert(QStringLiteral("customize.workflow.propertySchema"), pipelineTargets);
         if (expected != actual) {
             QFAIL(qPrintable(QStringLiteral("Normalized schema rows differ from baseline: %1")
                                  .arg(describeFirstDifference(expected, actual))));

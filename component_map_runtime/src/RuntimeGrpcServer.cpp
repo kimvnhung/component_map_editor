@@ -64,6 +64,7 @@ void RuntimeGrpcServer::shutdown()
     if (m_server)
     {
         m_server->Shutdown();
+        m_server->Wait();
         m_server.reset();
     }
 }

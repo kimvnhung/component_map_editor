@@ -586,6 +586,7 @@ add_test(
 qt_add_executable(tst_PropertySchemaNormalizedRowBaseline
     tst_PropertySchemaNormalizedRowBaseline.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizepropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/pipelinepropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/connectionpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/controlpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/mathpropertyschemaprovider.cpp
@@ -924,6 +925,7 @@ add_test(
     COMMAND tst_RuntimeProcessPhase5
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
+set_tests_properties(tst_RuntimeProcessPhase5 PROPERTIES TIMEOUT 20)
 
 # Phase 5 intentionally uses localhost plaintext gRPC without streaming or TLS.
 
@@ -955,5 +957,9 @@ add_test(
 # Hierarchical persistence and runtime status aggregation remain follow-up work.
 
 # Phase 6 compiler tests are included in tst_RuntimeNestedGraphPhase6.
+
+# Bound every registered test so deadlocks cannot hang the full suite.
+get_property(CME_TESTS DIRECTORY PROPERTY TESTS)
+set_tests_properties(${CME_TESTS} PROPERTIES TIMEOUT 30)
 
 # Phase 5 intentionally uses localhost plaintext gRPC without streaming or TLS.

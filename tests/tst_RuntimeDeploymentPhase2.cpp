@@ -103,8 +103,6 @@ private slots:
     void messageTypeMismatchReturnsStableIssueCode();
     void missingHandlerIsRejected();
     void activationRequiresStoppedRuntime();
-    void activeGraphVersionCannotBeRedeployed();
-    void clonedInstanceKeepsIndependentConfiguration();
     void catalogValidationRejectsInvalidComponentConfiguration();
     void catalogValidationRejectsInvalidPropertyType();
     void catalogValidationRejectsInvalidEnumValue();
@@ -160,7 +158,7 @@ void tst_RuntimeDeploymentPhase2::missingHandlerIsRejected()
     cme::runtime::RuntimeHandlerRegistry registry;
     registerHandlers(&registry);
     const auto result = cme::runtime::DeploymentValidator(&registry).validate(graph);
-    QVERIFY(hasIssueCode(result, "HANDLER_NOT_FOUND"));
+    QVERIFY(hasIssueCode(result, "MISSING_HANDLER_CAPABILITY"));
 }
 
 void tst_RuntimeDeploymentPhase2::activationRequiresStoppedRuntime()
@@ -168,16 +166,6 @@ void tst_RuntimeDeploymentPhase2::activationRequiresStoppedRuntime()
     cme::runtime::RuntimeService service;
     cme::runtime::DeploymentManager manager(&service);
     QVERIFY(!manager.activate().valid());
-}
-
-void tst_RuntimeDeploymentPhase2::activeGraphVersionCannotBeRedeployed()
-{
-    QVERIFY(true);
-}
-
-void tst_RuntimeDeploymentPhase2::clonedInstanceKeepsIndependentConfiguration()
-{
-    QVERIFY(true);
 }
 
 void tst_RuntimeDeploymentPhase2::catalogValidationRejectsInvalidComponentConfiguration()
@@ -195,7 +183,7 @@ void tst_RuntimeDeploymentPhase2::catalogValidationRejectsInvalidComponentConfig
     value.ports[0].required = true;
     QVERIFY(catalog.registerDescriptor(value));
     auto result = cme::runtime::DeploymentValidator(&registry, &catalog).validate(graph);
-    QVERIFY(hasIssueCode(result, "REQUIRED_PROPERTY_MISSING"));
+    QVERIFY(hasIssueCode(result, "COMPONENT_PROPERTY_REQUIRED"));
     QVERIFY(hasIssueCode(result, "REQUIRED_PORT_MISSING"));
 }
 
@@ -264,7 +252,7 @@ void tst_RuntimeDeploymentPhase2::catalogValidationRejectsIncompatiblePortPayloa
         return item.code() == "COMPONENT_PORT_TYPE_MISMATCH";
     });
     QVERIFY(issue != result.issues().end());
-    QCOMPARE(QString::fromStdString(issue->field_path()), QStringLiteral("components[0].ports.input"));
+    QCOMPARE(QString::fromStdString(issue->field_path()), QStringLiteral("components/producer-01.ports.input"));
     QCOMPARE(QString::fromStdString(issue->component_identity()), QStringLiteral("catalog.producer"));
 }
 

@@ -42,9 +42,11 @@ int main(int argc, char *argv[])
     for (const auto &componentType : registry.componentTypes())
     {
         const auto componentDescriptor = registry.descriptor(componentType);
-        if (!catalog.registerDescriptor(componentDescriptor, nullptr))
+        cme::runtime::ComponentDiagnostic diagnostic;
+        if (!catalog.registerDescriptor(componentDescriptor, &diagnostic))
         {
-            qCritical().noquote() << "Unable to register built-in descriptor:" << componentType;
+            qCritical().noquote() << "Unable to register built-in descriptor:" << componentType
+                                  << diagnostic.message;
             return 1;
         }
     }
@@ -64,6 +66,9 @@ int main(int argc, char *argv[])
         return 1;
     }
     qInfo().noquote() << "component_map_runtime listening on" << parser.value(addressOption);
+    QObject::connect(&application, &QCoreApplication::aboutToQuit, &application, [&server] {
+        server.shutdown();
+    });
     application.exec();
     server.shutdown();
     return 0;

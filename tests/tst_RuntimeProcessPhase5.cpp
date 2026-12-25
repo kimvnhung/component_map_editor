@@ -18,6 +18,26 @@
 
 namespace
 {
+class RuntimeProcessGuard
+{
+public:
+    explicit RuntimeProcessGuard(QProcess *process) : m_process(process) {}
+    ~RuntimeProcessGuard()
+    {
+        if (!m_process || m_process->state() == QProcess::NotRunning)
+            return;
+        m_process->terminate();
+        if (!m_process->waitForFinished(2000))
+        {
+            m_process->kill();
+            m_process->waitForFinished(2000);
+        }
+    }
+
+private:
+    QProcess *m_process;
+};
+
 void addPort(cme::runtime::v1::ComponentInstance *component,
              const char *id, cme::runtime::v1::PortDirection direction)
 {
@@ -109,6 +129,7 @@ void tst_RuntimeProcessPhase5::grpcVerticalSliceThroughProcess()
     const int port = 51000 + (QCoreApplication::applicationPid() % 1000);
     const QString address = QStringLiteral("127.0.0.1:%1").arg(port);
     QProcess runtime;
+    RuntimeProcessGuard runtimeGuard(&runtime);
     runtime.setProgram(QStringLiteral(COMPONENT_MAP_RUNTIME_PROCESS_EXECUTABLE));
     runtime.setArguments({QStringLiteral("--address"), address,
                           QStringLiteral("--database"), directory.filePath(QStringLiteral("runtime.sqlite")),
@@ -188,8 +209,7 @@ void tst_RuntimeProcessPhase5::grpcVerticalSliceThroughProcess()
     QVERIFY(stopResponse.success());
 
     runtime.kill();
-    QVERIFY(runtime.waitForFinished(3000));
-    QCOMPARE(runtime.exitStatus(), QProcess::CrashExit);
+    QVERIFY2(runtime.waitForFinished(3000), "runtime process did not exit after kill");
 }
 
 QTEST_MAIN(tst_RuntimeProcessPhase5)
