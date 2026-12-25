@@ -27,6 +27,10 @@ cmake --build build/real-world-customize-demo
 
 Verified configured build targets include `customize_example_app`, `cme_runtime_server`, and `tst_CustomizeExampleAuthoring`. Expected result: editor and runtime libraries, the example app, and enabled test targets build successfully.
 
+## Current feature verification
+
+The current working tree builds `customize_example_app` and the focused targets `tst_CustomizeExampleAuthoring`, `tst_RuntimeCorePhase3`, and `tst_RuntimeClient`. A focused run of `tst_EditorFacadeContract`, `tst_CustomizeExampleAuthoring`, `tst_EditorQmlModuleContract`, `tst_RuntimeClient`, `tst_Phase6CutoverReadiness`, `tst_RuntimeCorePhase3`, and `tst_RuntimeNestedGraphPhase6` passed (7/7) after adding facade-level pipeline schema/configuration and output-contract assertions. A full run of 39 CTest tests did not pass: `tst_PersistenceValidation` segfaulted in `GraphModel`/`ConnectionModel` destruction; `tst_GraphEditorController` also segfaulted after its token-key tests, and the CTest process later aborted. These failures are not claimed as feature regressions or resolved. This focused verification does not verify an end-to-end UI run, Core rejection of an invalid pipeline graph, connected/disconnected manager behavior, or Core-produced record summaries. `tst_RuntimeCorePhase3::deploymentRejectsPipelineRoutePayloadMismatch` verifies Core rejects a route whose declared message type disagrees with its pipeline ports; it does not validate arbitrary invalid graph structures or UI feedback.
+
 ## Run automated tests
 
 ```bash
@@ -58,4 +62,4 @@ Expected result: authoring and editor validation are visibly distinct from Core 
 
 ## Prerequisite to claiming full feature acceptance
 
-Source survey found no Graph Component package envelope, dependency-manifest contract, import/export service, or publication operation in current editor/runtime/protobuf surfaces. Before treating steps 8 and the full specification as complete, implementation planning must include this production support or explicitly obtain an approved specification scope change. Do not represent `ExportService` graph JSON or `ComponentCatalog` descriptor registration as package portability/publication.
+Source survey found no Graph Component package envelope, dependency-manifest contract, import/export service, or publication operation in current editor/runtime/protobuf surfaces. T024–T035 and T047–T050 therefore remain incomplete; there are no package contract/test targets to execute. Before treating step 8 and the full specification as complete, implement this production support or obtain an approved specification scope change. Do not represent `ExportService` graph JSON or `ComponentCatalog` descriptor registration as package portability/publication. The current example also lacks a UI action to load the sample graph and a QML-to-Core record summary path; the runtime provider integration test is not UI acceptance evidence.

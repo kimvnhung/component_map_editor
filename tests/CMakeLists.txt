@@ -24,8 +24,17 @@ qt_add_executable(tst_CustomizeExampleAuthoring
     tst_CustomizeExampleAuthoring.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizecomponenttypeprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizeconnectionpolicyprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizepropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/pipelinepropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/startstoppropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/controlpropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/mathpropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/workflowpropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/systempropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/connectionpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizevalidationprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/validators/workflowvalidationprovider.cpp
+    ${CMAKE_SOURCE_DIR}/component_map_editor/services/DeploymentGraphExporter.cpp
 )
 target_compile_definitions(tst_CustomizeExampleAuthoring PRIVATE
     CUSTOMIZE_SAMPLE_RECORDS_FILE="${CMAKE_SOURCE_DIR}/customize_example/src/fixtures/sample_records.json"
@@ -41,6 +50,7 @@ target_include_directories(tst_CustomizeExampleAuthoring
     PRIVATE
         ${CMAKE_SOURCE_DIR}/customize_example/src
         ${CMAKE_SOURCE_DIR}/component_map_editor
+        ${CMAKE_BINARY_DIR}/proto
 )
 
 add_test(

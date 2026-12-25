@@ -224,6 +224,8 @@ QJsonObject componentToJson(const ComponentModel* component)
         obj[Keys::componentVersion()] = component->componentVersion();
     if (!component->metadataSnapshot().isEmpty())
         obj[Keys::componentMetadataSnapshot()] = component->metadataSnapshot();
+    if (!component->descriptorMetadata().isEmpty())
+        obj[QStringLiteral("descriptorMetadata")] = QJsonObject::fromVariantMap(component->descriptorMetadata());
 
     const QList<QByteArray> dynNames = component->dynamicPropertyNames();
     if (!dynNames.isEmpty())
@@ -286,6 +288,7 @@ ComponentModel* componentFromCanonicalJson(const QJsonObject& obj)
     component->setComponentIdentity(obj[Keys::componentIdentity()].toString());
     component->setComponentVersion(obj[Keys::componentVersion()].toString());
     component->setMetadataSnapshot(obj[Keys::componentMetadataSnapshot()].toString());
+    component->setDescriptorMetadata(obj.value(QStringLiteral("descriptorMetadata")).toObject().toVariantMap());
 
     const QJsonObject propsObj = obj[Keys::properties()].toObject();
     for (auto it = propsObj.begin(); it != propsObj.end(); ++it)

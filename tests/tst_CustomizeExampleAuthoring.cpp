@@ -10,6 +10,8 @@
 #include "extensions/providers/customizecomponenttypeprovider.h"
 #include "extensions/providers/customizeconnectionpolicyprovider.h"
 #include "extensions/providers/customizevalidationprovider.h"
+#include "extensions/providers/customizepropertyschemaprovider.h"
+#include "services/DeploymentGraphExporter.h"
 
 class tst_CustomizeExampleAuthoring : public QObject
 {
@@ -114,6 +116,109 @@ private slots:
         facade.undoStack()->redo();
         QVERIFY(!facade.graph()->componentById(processId));
         QCOMPARE(facade.graph()->connectionCount(), 0);
+    }
+
+    void pipelineDescriptorsSchemasAndDeploymentContracts()
+    {
+        ComponentMapEditorFacade facade;
+        CustomizeComponentTypeProvider types;
+        CustomizePropertySchemaProvider schemas;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&types, &error), qPrintable(error));
+        QVERIFY2(facade.registerPropertySchemaProvider(&schemas, &error), qPrintable(error));
+
+        facade.graph()->setId(QStringLiteral("sample-pipeline"));
+        const QString ingest = facade.createComponent(QStringLiteral("pipeline/ingest"), 0, 0);
+        const QString transform = facade.createComponent(QStringLiteral("pipeline/transform"), 160, 0);
+        const QString validate = facade.createComponent(QStringLiteral("pipeline/validate"), 320, 0);
+        const QString output = facade.createComponent(QStringLiteral("pipeline/export"), 480, 0);
+        QVERIFY(!ingest.isEmpty()); QVERIFY(!transform.isEmpty());
+        QVERIFY(!validate.isEmpty()); QVERIFY(!output.isEmpty());
+        QCOMPARE(facade.graph()->componentById(ingest)->componentIdentity(), QStringLiteral("pipeline/ingest"));
+        QCOMPARE(facade.graph()->componentById(ingest)->componentVersion(), QStringLiteral("1.0.0"));
+        QCOMPARE(facade.propertySchemaRegistry()->componentSchemaRows(QStringLiteral("pipeline/ingest")).size(), 1);
+        QCOMPARE(facade.propertySchemaRegistry()->componentSchemaRows(QStringLiteral("pipeline/validate")).size(), 2);
+        const QVariantMap pipelineDescriptor = facade.typeRegistry()->componentTypeDescriptor(QStringLiteral("pipeline/validate"));
+        QCOMPARE(pipelineDescriptor.value(QStringLiteral("outputProperties")).toList().size(), 2);
+
+        const QString c1 = facade.connectPorts(ingest, transform);
+        const QString c2 = facade.connectPorts(transform, validate);
+        const QString c3 = facade.connectPorts(validate, output);
+        QVERIFY(!c1.isEmpty()); QVERIFY(!c2.isEmpty()); QVERIFY(!c3.isEmpty());
+        facade.graph()->connectionById(c1)->setOutputKey(QStringLiteral("records"));
+        facade.graph()->connectionById(c2)->setOutputKey(QStringLiteral("records"));
+        facade.graph()->connectionById(c3)->setOutputKey(QStringLiteral("records"));
+
+        cme::editor::DeploymentGraphExporter::Options options;
+        options.graphVersion = QStringLiteral("pipeline-v1");
+        cme::runtime::v1::DeploymentGraph deployment;
+        QVERIFY2(cme::editor::DeploymentGraphExporter::exportGraph(facade.graph(), options, &deployment, &error),
+                 qPrintable(error));
+        QCOMPARE(deployment.components_size(), 4);
+        QCOMPARE(deployment.routes_size(), 3);
+        QCOMPARE(QString::fromStdString(deployment.routes(2).output_key()), QStringLiteral("records"));
+        QCOMPARE(QString::fromStdString(deployment.components(0).component_identity()), QStringLiteral("pipeline/ingest"));
+        QCOMPARE(deployment.components(0).ports_size(), 1);
+        QCOMPARE(QString::fromStdString(deployment.components(0).ports(0).port_id()), QStringLiteral("records-out"));
+    }
+
+    void pipelineConfigurationAndValidationAreFacadeVisible()
+    {
+        ComponentMapEditorFacade facade;
+        CustomizeComponentTypeProvider types;
+        CustomizePropertySchemaProvider schemas;
+        CustomizeValidationProvider validation;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&types, &error), qPrintable(error));
+        QVERIFY2(facade.registerPropertySchemaProvider(&schemas, &error), qPrintable(error));
+        QVERIFY2(facade.registerValidationProvider(&validation, &error), qPrintable(error));
+
+        const QString ingest = facade.createComponent(QStringLiteral("pipeline/ingest"), 0, 0);
+        const QString transform = facade.createComponent(QStringLiteral("pipeline/transform"), 160, 0);
+        const QString validate = facade.createComponent(QStringLiteral("pipeline/validate"), 320, 0);
+        const QString output = facade.createComponent(QStringLiteral("pipeline/export"), 480, 0);
+        QVERIFY(!ingest.isEmpty()); QVERIFY(!transform.isEmpty());
+        QVERIFY(!validate.isEmpty()); QVERIFY(!output.isEmpty());
+        QVERIFY(facade.setComponentProperty(ingest, QStringLiteral("datasetId"),
+                                            QStringLiteral("included-records-v1")));
+        QVERIFY(facade.setComponentProperty(transform, QStringLiteral("normalizeName"), true));
+        QVERIFY(facade.setComponentProperty(validate, QStringLiteral("rejectNegativeAmounts"), true));
+        QVERIFY(facade.validateGraph());
+        QVERIFY(facade.validationService()->validationErrors(facade.graph()).isEmpty());
+
+        QVERIFY(!facade.connectPorts(ingest, transform).isEmpty());
+        QVERIFY(!facade.connectPorts(transform, validate).isEmpty());
+        QVERIFY(!facade.connectPorts(validate, output).isEmpty());
+        QVERIFY(facade.validateGraph());
+
+        QVERIFY(facade.setComponentProperty(validate, QStringLiteral("rejectNegativeAmounts"), false));
+        QVERIFY(facade.validateGraph());
+        QVERIFY(facade.setComponentProperty(validate, QStringLiteral("rejectNegativeAmounts"), true));
+        QVERIFY(facade.validateGraph());
+    }
+
+    void pipelineGraphJsonPreservesDescriptorAndOutputSelection()
+    {
+        ComponentMapEditorFacade facade;
+        CustomizeComponentTypeProvider types;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&types, &error), qPrintable(error));
+        const QString source = facade.createComponent(QStringLiteral("pipeline/validate"), 0, 0);
+        const QString target = facade.createComponent(QStringLiteral("pipeline/export"), 180, 0);
+        const QString connectionId = facade.connectPorts(source, target);
+        QVERIFY(!connectionId.isEmpty());
+        facade.graph()->connectionById(connectionId)->setOutputKey(QStringLiteral("rejects"));
+        const QString json = facade.exportService()->exportToJson(facade.graph());
+        QVERIFY(!json.isEmpty());
+
+        ComponentMapEditorFacade reopened;
+        QVERIFY2(reopened.registerComponentType(&types, &error), qPrintable(error));
+        QVERIFY(reopened.exportService()->importFromJson(reopened.graph(), json));
+        QCOMPARE(reopened.graph()->componentCount(), 2);
+        QCOMPARE(reopened.graph()->connectionCount(), 1);
+        QCOMPARE(reopened.graph()->componentList().first()->componentIdentity(), QStringLiteral("pipeline/validate"));
+        QCOMPARE(reopened.graph()->componentList().first()->descriptorMetadata().value(QStringLiteral("ports")).toList().size(), 2);
+        QCOMPARE(reopened.graph()->connectionList().first()->outputKey(), QStringLiteral("rejects"));
     }
 
     void domainWorkflowUsesEditorFacade()

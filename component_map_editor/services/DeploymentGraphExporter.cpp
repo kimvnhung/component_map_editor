@@ -220,12 +220,35 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
         deploymentComponent->set_composite_graph_version(compositeVersion.toStdString());
 
         QSet<QString> knownPorts;
-        if (!appendPorts(component, options.inputPortsProperty,
-                         cme::runtime::v1::PORT_DIRECTION_INPUT,
-                         deploymentComponent, &knownPorts, error)
-            || !appendPorts(component, options.outputPortsProperty,
-                            cme::runtime::v1::PORT_DIRECTION_OUTPUT,
-                            deploymentComponent, &knownPorts, error))
+        if (!component->descriptorMetadata().value(QStringLiteral("ports")).toList().isEmpty()) {
+            for (const QVariant &entry : component->descriptorMetadata().value(QStringLiteral("ports")).toList()) {
+                const QVariantMap port = entry.toMap();
+                const QString id = port.value(QStringLiteral("id")).toString().trimmed();
+                const QString direction = port.value(QStringLiteral("direction")).toString().trimmed().toLower();
+                const QString payloadType = port.value(QStringLiteral("messageType"), port.value(QStringLiteral("payloadType"))).toString().trimmed();
+                if (direction != QStringLiteral("input") && direction != QStringLiteral("output")) {
+                    setError(error, QStringLiteral("Invalid descriptor port direction on component %1.").arg(component->id()));
+                    return false;
+                }
+                if (id.isEmpty() || payloadType.isEmpty() || knownPorts.contains(id)) {
+                    setError(error, QStringLiteral("Invalid or duplicate descriptor port on component %1.").arg(component->id()));
+                    return false;
+                }
+                knownPorts.insert(id);
+                auto *deploymentPort = deploymentComponent->add_ports();
+                deploymentPort->set_port_id(id.toStdString());
+                deploymentPort->set_direction(direction == QStringLiteral("input")
+                    ? cme::runtime::v1::PORT_DIRECTION_INPUT : cme::runtime::v1::PORT_DIRECTION_OUTPUT);
+                deploymentPort->set_message_type(payloadType.toStdString());
+            }
+        }
+        if (knownPorts.isEmpty()
+            && (!appendPorts(component, options.inputPortsProperty,
+                             cme::runtime::v1::PORT_DIRECTION_INPUT,
+                             deploymentComponent, &knownPorts, error)
+                || !appendPorts(component, options.outputPortsProperty,
+                                cme::runtime::v1::PORT_DIRECTION_OUTPUT,
+                                deploymentComponent, &knownPorts, error)))
             return false;
 
         for (const QString &key : options.runtimePropertyNames)
@@ -286,6 +309,23 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
 
         QString sourcePort = stringProperty(connection, options.sourcePortProperty);
         QString targetPort = stringProperty(connection, options.targetPortProperty);
+        if (sourcePort.isEmpty() || targetPort.isEmpty()) {
+            const auto sourceDescriptorPorts = componentsById.value(sourceId)->runtimeDescriptor().value(QStringLiteral("ports")).toList();
+            const auto targetDescriptorPorts = componentsById.value(targetId)->runtimeDescriptor().value(QStringLiteral("ports")).toList();
+            auto soleDescriptorPort = [](const QVariantList &ports, const QString &direction) {
+                QString found;
+                for (const QVariant &value : ports) {
+                    const QVariantMap port = value.toMap();
+                    if (port.value(QStringLiteral("direction")).toString().compare(direction, Qt::CaseInsensitive) != 0)
+                        continue;
+                    if (!found.isEmpty()) return QString();
+                    found = port.value(QStringLiteral("id")).toString().trimmed();
+                }
+                return found;
+            };
+            if (sourcePort.isEmpty()) sourcePort = soleDescriptorPort(sourceDescriptorPorts, QStringLiteral("output"));
+            if (targetPort.isEmpty()) targetPort = soleDescriptorPort(targetDescriptorPorts, QStringLiteral("input"));
+        }
         QString messageType = stringProperty(connection, options.messageTypeProperty);
         if (!componentIds.contains(sourceId) || !componentIds.contains(targetId))
         {
@@ -315,7 +355,19 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
                                                           options.outputPortsProperty, sourcePort);
             const QString fromTarget = messageTypeForPort(componentsById.value(targetId),
                                                           options.inputPortsProperty, targetPort);
-            messageType = fromSource.isEmpty() ? fromTarget : fromSource;
+            auto descriptorPortType = [](const ComponentModel *component, const QString &portId) {
+                for (const QVariant &entry : component->descriptorMetadata().value(QStringLiteral("ports")).toList()) {
+                    const QVariantMap port = entry.toMap();
+                    if (port.value(QStringLiteral("id")).toString().trimmed() == portId)
+                        return port.value(QStringLiteral("messageType"), port.value(QStringLiteral("payloadType"))).toString().trimmed();
+                }
+                return QString();
+            };
+            const QString descriptorSource = descriptorPortType(componentsById.value(sourceId), sourcePort);
+            const QString descriptorTarget = descriptorPortType(componentsById.value(targetId), targetPort);
+            messageType = !fromSource.isEmpty() ? fromSource
+                : (!descriptorSource.isEmpty() ? descriptorSource
+                   : (!fromTarget.isEmpty() ? fromTarget : descriptorTarget));
         }
 
         if (!requireValue(sourcePort, routePath(i, QStringLiteral("source_port_id")), error)

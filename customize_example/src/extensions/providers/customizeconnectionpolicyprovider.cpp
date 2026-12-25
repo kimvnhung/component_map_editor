@@ -47,6 +47,11 @@ std::optional<cme::runtime::templates::ConnectionPolicyDecision> customizePolicy
     const QString targetTypeId = QString::fromStdString(context.target_type_id());
     const int targetIncomingCount = context.target_incoming_count();
     const int sourceOutgoingCount = context.source_outgoing_count();
+    Q_UNUSED(sourceTypeId);
+    Q_UNUSED(targetTypeId);
+    Q_UNUSED(targetIncomingCount);
+    Q_UNUSED(sourceOutgoingCount);
+    Q_UNUSED(baseDecision);
 
     return std::nullopt;
 }

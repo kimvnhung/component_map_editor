@@ -29,6 +29,7 @@ class ComponentModel : public QObject
     Q_PROPERTY(QVariantList outputProperties READ outputProperties WRITE setOutputProperties NOTIFY outputPropertiesChanged FINAL)
     Q_PROPERTY(QVariantList ports READ ports WRITE setPorts NOTIFY portsChanged FINAL)
     Q_PROPERTY(QVariantMap executionMetadata READ executionMetadata WRITE setExecutionMetadata NOTIFY executionMetadataChanged FINAL)
+    Q_PROPERTY(QVariantMap descriptorMetadata READ descriptorMetadata WRITE setDescriptorMetadata NOTIFY descriptorMetadataChanged FINAL)
 
 public:
     explicit ComponentModel(QObject *parent = nullptr);
@@ -81,6 +82,8 @@ public:
     void setPorts(const QVariantList &ports);
     QVariantMap executionMetadata() const;
     void setExecutionMetadata(const QVariantMap &metadata);
+    QVariantMap descriptorMetadata() const;
+    void setDescriptorMetadata(const QVariantMap &metadata);
 
 signals:
     void idChanged();
@@ -101,6 +104,7 @@ signals:
     void outputPropertiesChanged();
     void portsChanged();
     void executionMetadataChanged();
+    void descriptorMetadataChanged();
 
 private:
     QString m_id;
@@ -121,6 +125,7 @@ private:
     QVariantList m_outputProperties;
     QVariantList m_ports;
     QVariantMap m_executionMetadata;
+    QVariantMap m_descriptorMetadata;
 };
 
 #endif // COMPONENTMODEL_H

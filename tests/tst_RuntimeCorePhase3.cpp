@@ -128,6 +128,7 @@ private slots:
     void backgroundRuntimeProcessesWithoutProcessAll();
     void stoppedRuntimeRejectsNewEvents();
     void recordPipelineRoutesValidatedAndRejectedBatches();
+    void deploymentRejectsPipelineRoutePayloadMismatch();
 
 };
 
@@ -231,6 +232,54 @@ void tst_RuntimeCorePhase3::recordPipelineRoutesValidatedAndRejectedBatches()
     QCOMPARE(rejected.records(0).record_id(), std::string("R-1003"));
     QCOMPARE(rejected.records(0).rejection_reason(), std::string("amount must be non-negative"));
     QVERIFY(fixture.engine.stop(&error));
+}
+
+void tst_RuntimeCorePhase3::deploymentRejectsPipelineRoutePayloadMismatch()
+{
+    RuntimeFixture fixture;
+    QString error;
+    QVERIFY2(fixture.registry.registerExtension(cme::runtime::makeRecordPipelineExtension(), &error),
+             qPrintable(error));
+
+    cme::runtime::v1::DeploymentGraph graph;
+    graph.set_graph_version("pipeline-invalid-route");
+    const auto add = [&graph](const char *id, const char *type, const char *inputId,
+                              const char *outputId, const char *payloadType) {
+        auto *component = graph.add_components();
+        component->set_instance_id(id);
+        component->set_component_type(type);
+        component->set_state_schema_version(1);
+        if (inputId) {
+            auto *port = component->add_ports();
+            port->set_port_id(inputId);
+            port->set_direction(cme::runtime::v1::PORT_DIRECTION_INPUT);
+            port->set_message_type(payloadType);
+        }
+        if (outputId) {
+            auto *port = component->add_ports();
+            port->set_port_id(outputId);
+            port->set_direction(cme::runtime::v1::PORT_DIRECTION_OUTPUT);
+            port->set_message_type(payloadType);
+        }
+    };
+    add("transform", "pipeline/transform", "records-in", "records-out", "cme.pipeline.v1.RecordBatch");
+    add("validate", "pipeline/validate", "records-in", "records-out", "cme.pipeline.v1.RecordBatch");
+    auto *route = graph.add_routes();
+    route->set_connection_id("bad-payload-route");
+    route->set_source_instance_id("transform");
+    route->set_source_port_id("records-out");
+    route->set_target_instance_id("validate");
+    route->set_target_port_id("records-in");
+    route->set_message_type("wrong.payload.Type");
+    route->set_enabled(true);
+
+    const auto result = fixture.deployment.deploy(graph);
+    QVERIFY(!result.valid());
+    bool sawRouteTypeMismatch = false;
+    for (const auto &issue : result.issues())
+        sawRouteTypeMismatch |= issue.code() == "SOURCE_MESSAGE_TYPE_MISMATCH"
+            || issue.code() == "TARGET_MESSAGE_TYPE_MISMATCH";
+    QVERIFY(sawRouteTypeMismatch);
 }
 
 void tst_RuntimeCorePhase3::backgroundRuntimeProcessesWithoutProcessAll()

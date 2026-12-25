@@ -78,6 +78,7 @@ bool ComponentModel::applyRuntimeDescriptor(const QVariantMap &descriptor)
         setExecutionMetadata(descriptor.value(QStringLiteral("execution")).toMap());
     if (descriptor.contains(QStringLiteral("metadataSnapshot")))
         setMetadataSnapshot(descriptor.value(QStringLiteral("metadataSnapshot")).toString());
+    setDescriptorMetadata(descriptor);
 
     const QVariantMap defaults = descriptor.value(QStringLiteral("defaultProperties")).toMap();
     for (auto it = defaults.constBegin(); it != defaults.constEnd(); ++it)
@@ -94,6 +95,7 @@ QVariantMap ComponentModel::runtimeDescriptor() const
     result.insert(QStringLiteral("outputProperties"), m_outputProperties);
     result.insert(QStringLiteral("ports"), m_ports);
     result.insert(QStringLiteral("execution"), m_executionMetadata);
+    result.insert(QStringLiteral("descriptorMetadata"), m_descriptorMetadata);
     if (!m_metadataSnapshot.isEmpty())
         result.insert(QStringLiteral("metadataSnapshot"), m_metadataSnapshot);
     return result;
@@ -249,4 +251,12 @@ void ComponentModel::setExecutionMetadata(const QVariantMap &metadata)
     if (m_executionMetadata == metadata) return;
     m_executionMetadata = metadata;
     emit executionMetadataChanged();
+}
+
+QVariantMap ComponentModel::descriptorMetadata() const { return m_descriptorMetadata; }
+void ComponentModel::setDescriptorMetadata(const QVariantMap &metadata)
+{
+    if (m_descriptorMetadata == metadata) return;
+    m_descriptorMetadata = metadata;
+    emit descriptorMetadataChanged();
 }

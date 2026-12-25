@@ -183,6 +183,7 @@ QVariantMap ValidationService::buildGraphSnapshot(GraphModel *graph) const
             { QStringLiteral("targetId"), connection->targetId() },
             { QStringLiteral("label"), connection->label() },
             { QStringLiteral("sourceSide"), static_cast<int>(connection->sourceSide()) },
+            { QStringLiteral("outputKey"), connection->outputKey() },
             { QStringLiteral("targetSide"), static_cast<int>(connection->targetSide()) }
         });
     }
@@ -255,6 +256,7 @@ cme::GraphSnapshot ValidationService::buildTypedGraphSnapshot(GraphModel *graph)
         // Add properties
         auto *props = connectionData->mutable_properties();
         props->insert({"label", connection->label().toStdString()});
+        props->insert({"outputKey", connection->outputKey().toStdString()});
         props->insert({"sourceSide", QString::number(static_cast<int>(connection->sourceSide())).toStdString()});
         props->insert({"targetSide", QString::number(static_cast<int>(connection->targetSide())).toStdString()});
     }

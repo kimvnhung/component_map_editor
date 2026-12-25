@@ -62,7 +62,7 @@ The reference documents the **currently supported** contract versions only. The 
 | Editor QML module | `ComponentMapEditor` version `1.0` |
 | Example QML module | `customize_example` version `1.0` |
 | Extension provider contracts | The versioned IID declared by each public provider interface |
-| Catalog and Graph Component packages | The version advertised by each catalog/package descriptor |
+| Catalog and Graph Component packages | The version advertised by each catalog/package descriptor; portable Graph Component import/export and publication are not implemented in this example feature |
 | C++ facade/manager API | The project release version; no older-version compatibility promise |
 
 It does not promise compatibility with older versions unless separately approved.

@@ -181,11 +181,18 @@ namespace
         addPipelineType(CustomizeComponentTypeProvider::TypePipelineTransform, QStringLiteral("Transform Records"), QStringLiteral("#7b1fa2"));
         addPipelineType(CustomizeComponentTypeProvider::TypePipelineValidate, QStringLiteral("Validate Records"), QStringLiteral("#ef6c00"));
         addPipelineType(CustomizeComponentTypeProvider::TypePipelineExport, QStringLiteral("Export Records"), QStringLiteral("#388e3c"));
-        for (const auto &id : {QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineIngest),
-                               QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineTransform),
-                               QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineValidate),
-                               QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineExport)})
-            *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(id, {});
+        *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
+            QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineIngest),
+            QVariantMap{{QStringLiteral("datasetId"), QStringLiteral("included-records-v1")}});
+        *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
+            QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineTransform),
+            QVariantMap{{QStringLiteral("normalizeName"), true}});
+        *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
+            QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineValidate),
+            QVariantMap{{QStringLiteral("rejectNegativeAmounts"), true},
+                        {QStringLiteral("rejectInactiveRecords"), true}});
+        *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
+            QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineExport), {});
 
         *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
                                      QString::fromLatin1(CustomizeComponentTypeProvider::TypeStart),
@@ -283,9 +290,8 @@ QVariantMap CustomizeComponentTypeProvider::componentTypeDescriptor(const QStrin
                templateBundle(), componentTypeId);
     if (componentTypeId.startsWith(QStringLiteral("pipeline/"))) {
         const QString payloadType = QStringLiteral("cme.pipeline.v1.RecordBatch");
-        const QString inputId = QStringLiteral("records");
-        const QString outputId = componentTypeId == QStringLiteral("pipeline/export")
-            ? QStringLiteral("output") : QStringLiteral("records");
+        const QString inputId = QStringLiteral("records-in");
+        const QString outputId = QStringLiteral("records-out");
         descriptor.insert(QStringLiteral("identity"), componentTypeId);
         descriptor.insert(QStringLiteral("version"), QStringLiteral("1.0.0"));
         descriptor.insert(QStringLiteral("contractVersion"), QStringLiteral("1.0.0"));
