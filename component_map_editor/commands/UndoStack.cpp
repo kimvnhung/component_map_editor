@@ -227,6 +227,19 @@ void UndoStack::pushSetGraphProperty(GraphModel* graph, const QString& propertyN
     push(new SetGraphPropertyCommand(graph, propertyUtf8, oldValue, newValue));
 }
 
+void UndoStack::pushClearGraph(GraphModel* graph)
+{
+    if (!graph)
+        return;
+    if (graph->componentCount() == 0 && graph->connectionCount() == 0
+        && graph->startComponentId().isEmpty())
+    {
+        return;
+    }
+
+    push(new ClearGraphCommand(graph));
+}
+
 void UndoStack::pushAddConnection(GraphModel* graph, ConnectionModel* connection)
 {
     if (!graph || !connection)

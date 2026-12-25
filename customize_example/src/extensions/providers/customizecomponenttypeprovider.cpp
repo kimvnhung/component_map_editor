@@ -166,8 +166,26 @@ namespace
                                             QStringLiteral("#3949ab"),
                                             true,
                                             true);
-
-
+        const auto addPipelineType = [&bundle](const char *id, const QString &title, const QString &color) {
+            auto *type = bundle.add_component_types();
+            type->set_id(id);
+            type->set_title(title.toStdString());
+            type->set_category("pipeline");
+            type->set_default_width(190.0);
+            type->set_default_height(96.0);
+            type->set_default_color(color.toStdString());
+            type->set_allow_incoming(true);
+            type->set_allow_outgoing(true);
+        };
+        addPipelineType(CustomizeComponentTypeProvider::TypePipelineIngest, QStringLiteral("Ingest Records"), QStringLiteral("#1976d2"));
+        addPipelineType(CustomizeComponentTypeProvider::TypePipelineTransform, QStringLiteral("Transform Records"), QStringLiteral("#7b1fa2"));
+        addPipelineType(CustomizeComponentTypeProvider::TypePipelineValidate, QStringLiteral("Validate Records"), QStringLiteral("#ef6c00"));
+        addPipelineType(CustomizeComponentTypeProvider::TypePipelineExport, QStringLiteral("Export Records"), QStringLiteral("#388e3c"));
+        for (const auto &id : {QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineIngest),
+                               QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineTransform),
+                               QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineValidate),
+                               QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineExport)})
+            *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(id, {});
 
         *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
                                      QString::fromLatin1(CustomizeComponentTypeProvider::TypeStart),
@@ -235,7 +253,6 @@ namespace
                                      CustomizeComponentTypeProvider::TypeRightTriangleLongestEdge,
         QVariantMap{{QStringLiteral("a"), 0.0},
             {QStringLiteral("b"), 0.0}});
-
         return bundle;
     }
 
@@ -254,13 +271,42 @@ QString CustomizeComponentTypeProvider::providerId() const
 
 QStringList CustomizeComponentTypeProvider::componentTypeIds() const
 {
-    return cme::runtime::templates::ComponentTypeTemplateAdapter::componentTypeIds(templateBundle());
+    QStringList ids = cme::runtime::templates::ComponentTypeTemplateAdapter::componentTypeIds(templateBundle());
+    ids.append({QString::fromLatin1(TypePipelineIngest), QString::fromLatin1(TypePipelineTransform),
+                QString::fromLatin1(TypePipelineValidate), QString::fromLatin1(TypePipelineExport)});
+    return ids;
 }
 
 QVariantMap CustomizeComponentTypeProvider::componentTypeDescriptor(const QString &componentTypeId) const
 {
-    return cme::runtime::templates::ComponentTypeTemplateAdapter::componentTypeDescriptor(
+    QVariantMap descriptor = cme::runtime::templates::ComponentTypeTemplateAdapter::componentTypeDescriptor(
                templateBundle(), componentTypeId);
+    if (componentTypeId.startsWith(QStringLiteral("pipeline/"))) {
+        const QString payloadType = QStringLiteral("cme.pipeline.v1.RecordBatch");
+        const QString inputId = QStringLiteral("records");
+        const QString outputId = componentTypeId == QStringLiteral("pipeline/export")
+            ? QStringLiteral("output") : QStringLiteral("records");
+        descriptor.insert(QStringLiteral("identity"), componentTypeId);
+        descriptor.insert(QStringLiteral("version"), QStringLiteral("1.0.0"));
+        descriptor.insert(QStringLiteral("contractVersion"), QStringLiteral("1.0.0"));
+        QVariantList ports;
+        if (componentTypeId != QStringLiteral("pipeline/ingest"))
+            ports.append(QVariantMap{{QStringLiteral("id"), inputId}, {QStringLiteral("direction"), QStringLiteral("input")},
+                                     {QStringLiteral("messageType"), payloadType}, {QStringLiteral("required"), true}});
+        if (componentTypeId != QStringLiteral("pipeline/export"))
+            ports.append(QVariantMap{{QStringLiteral("id"), outputId}, {QStringLiteral("direction"), QStringLiteral("output")},
+                                     {QStringLiteral("messageType"), payloadType}, {QStringLiteral("required"), false}});
+        descriptor.insert(QStringLiteral("ports"), ports);
+        QVariantList outputProperties;
+        if (componentTypeId == QStringLiteral("pipeline/validate")) {
+            outputProperties.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("records")}});
+            outputProperties.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("rejects")}});
+        } else if (componentTypeId != QStringLiteral("pipeline/export")) {
+            outputProperties.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("records")}});
+        }
+        descriptor.insert(QStringLiteral("outputProperties"), outputProperties);
+    }
+    return descriptor;
 }
 
 QVariantMap CustomizeComponentTypeProvider::defaultComponentProperties(const QString &componentTypeId) const

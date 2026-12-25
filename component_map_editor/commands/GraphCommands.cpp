@@ -200,6 +200,63 @@ void SetConnectionSidesCommand::undo()
 }
 
 // ---------------------------------------------------------------------------
+// ClearGraphCommand
+// ---------------------------------------------------------------------------
+ClearGraphCommand::ClearGraphCommand(GraphModel* graph)
+    : GraphCommand(QObject::tr("Clear Graph")), m_graph(graph)
+{
+}
+
+ClearGraphCommand::~ClearGraphCommand()
+{
+    if (m_ownsObjects)
+    {
+        qDeleteAll(m_connections);
+        qDeleteAll(m_components);
+    }
+}
+
+void ClearGraphCommand::redo()
+{
+    if (!m_graph)
+        return;
+
+    m_oldStartComponentId = m_graph->startComponentId();
+    m_connections = m_graph->connectionList();
+    m_components = m_graph->componentList();
+
+    for (ConnectionModel* connection : std::as_const(m_connections))
+    {
+        if (connection)
+            m_graph->removeConnection(connection->id());
+    }
+    for (ComponentModel* component : std::as_const(m_components))
+    {
+        if (component)
+            m_graph->removeComponent(component->id());
+    }
+    m_graph->setStartComponentId(QString());
+
+    m_ownsObjects = true;
+}
+
+void ClearGraphCommand::undo()
+{
+    if (!m_graph || !m_ownsObjects)
+        return;
+
+    m_graph->beginBatchUpdate();
+    for (ComponentModel* component : std::as_const(m_components))
+        m_graph->addComponent(component);
+    for (ConnectionModel* connection : std::as_const(m_connections))
+        m_graph->addConnection(connection);
+    m_graph->setStartComponentId(m_oldStartComponentId);
+    m_graph->endBatchUpdate();
+
+    m_ownsObjects = false;
+}
+
+// ---------------------------------------------------------------------------
 // RemoveComponentWithConnectionsCommand
 // ---------------------------------------------------------------------------
 RemoveComponentWithConnectionsCommand::RemoveComponentWithConnectionsCommand(GraphModel* graph,

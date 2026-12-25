@@ -25,6 +25,9 @@ ComponentDescriptor descriptorFromDefinition(const RuntimeComponentDefinition &d
     descriptor.execution.inputRequirements = definition.inputMessageTypes;
     descriptor.execution.outputGuarantees = definition.outputMessageTypes;
     descriptor.execution.errorBehavior = QStringLiteral("structured");
+    descriptor.outputProperties.reserve(definition.outputKeys.size());
+    for (const auto &key : definition.outputKeys)
+        descriptor.outputProperties.append({key, QStringLiteral("bytes"), false, {}, {}, key, {}});
     for (const auto &input : definition.inputMessageTypes)
     {
         descriptor.ports.append({QStringLiteral("in_%1").arg(input), QStringLiteral("input"), input,

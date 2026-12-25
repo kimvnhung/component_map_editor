@@ -49,6 +49,8 @@ message ComponentInstance {
   string component_identity = 8;
   string component_version = 9;
   string metadata_snapshot = 10;
+  // Resolution policy selected by the author: "exact" (default) or "latest".
+  string resolution_policy = 11;
 }
 
 message ExposedPort {
@@ -79,6 +81,8 @@ message DirectRoute {
   string ordering_key = 9;
   string filter = 10;
   string token_key = 11;
+  // Explicit source output-key selection; independent of payload message_type.
+  string output_key = 12;
 }
 
 message DeploymentGraph {

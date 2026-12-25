@@ -27,6 +27,7 @@ public:
         QString sourcePortProperty = QStringLiteral("sourcePort");
         QString targetPortProperty = QStringLiteral("targetPort");
         QString messageTypeProperty = QStringLiteral("messageType");
+        QString outputKeyProperty = QStringLiteral("outputKey");
         // Only these dynamic properties are copied into the runtime properties map.
         // UI/editor metadata remains in the editor document and never crosses the boundary.
         QStringList runtimePropertyNames;

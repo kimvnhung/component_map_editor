@@ -92,6 +92,41 @@ private slots:
             QLatin1String(SampleComponentTypeProvider::TypeProcess)));
     }
 
+    void clearGraphIsUndoableAndUsesPublicOperation()
+    {
+        ComponentMapEditorFacade facade;
+        SampleComponentTypeProvider provider;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&provider, &error), qPrintable(error));
+
+        const QString sourceId = facade.createComponent(
+            QLatin1String(SampleComponentTypeProvider::TypeProcess), 10.0, 20.0);
+        const QString targetId = facade.createComponent(
+            QLatin1String(SampleComponentTypeProvider::TypeProcess), 110.0, 20.0);
+        QVERIFY(!sourceId.isEmpty());
+        QVERIFY(!targetId.isEmpty());
+        QVERIFY(!facade.connectPorts(sourceId, targetId).isEmpty());
+        QCOMPARE(facade.graph()->componentCount(), 2);
+        QCOMPARE(facade.graph()->connectionCount(), 1);
+        const int commandsBeforeClear = facade.undoStack()->count();
+
+        QVERIFY(facade.clearGraph());
+        QCOMPARE(facade.graph()->componentCount(), 0);
+        QCOMPARE(facade.graph()->connectionCount(), 0);
+        QVERIFY(facade.undoStack()->canUndo());
+        QCOMPARE(facade.undoStack()->undoText(), QStringLiteral("Clear Graph"));
+        QCOMPARE(facade.undoStack()->count(), commandsBeforeClear + 1);
+
+        facade.undoStack()->undo();
+        QCOMPARE(facade.graph()->componentCount(), 2);
+        QCOMPARE(facade.graph()->connectionCount(), 1);
+        QCOMPARE(facade.graph()->startComponentId(), sourceId);
+
+        facade.undoStack()->redo();
+        QCOMPARE(facade.graph()->componentCount(), 0);
+        QCOMPARE(facade.graph()->connectionCount(), 0);
+    }
+
     void runtimeDescriptorRequiresIdentityAndVersion()
     {
         ComponentModel component;

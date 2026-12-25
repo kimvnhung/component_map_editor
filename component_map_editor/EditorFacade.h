@@ -64,6 +64,7 @@ public:
                                           const QVariant &value);
     Q_INVOKABLE QString connectPorts(const QString &sourceId, const QString &targetId);
     Q_INVOKABLE bool validateGraph();
+    Q_INVOKABLE bool clearGraph();
 
 private:
     void rebuildRegistries();

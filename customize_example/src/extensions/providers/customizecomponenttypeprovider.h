@@ -26,6 +26,10 @@ public:
     static constexpr const char *TypeLogicAnd = "logic/and";
     static constexpr const char *TypeSqrtGraph = "workflow/sqrt_graph";
     static constexpr const char *TypeRightTriangleLongestEdge = "workflow/right_triangle_longest_edge";
+    static constexpr const char *TypePipelineIngest = "pipeline/ingest";
+    static constexpr const char *TypePipelineTransform = "pipeline/transform";
+    static constexpr const char *TypePipelineValidate = "pipeline/validate";
+    static constexpr const char *TypePipelineExport = "pipeline/export";
 
     QString      providerId() const override;
     QStringList  componentTypeIds() const override;

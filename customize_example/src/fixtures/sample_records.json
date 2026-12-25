@@ -1,0 +1,48 @@
+{
+  "dataset": "included-records-v1",
+  "records": [
+    {
+      "recordId": "R-1001",
+      "name": "  ada lovelace ",
+      "amount": 12.5,
+      "active": true
+    },
+    {
+      "recordId": "R-1002",
+      "name": "grace hopper",
+      "amount": 0,
+      "active": true
+    },
+    {
+      "recordId": "R-1003",
+      "name": "alan turing",
+      "amount": -2,
+      "active": false
+    }
+  ],
+  "transform": {
+    "name": "trim-and-uppercase",
+    "amount": "reject-negative"
+  },
+  "expectedValidRecordIds": [
+    "R-1001",
+    "R-1002"
+  ],
+  "expectedRejectedRecordIds": [
+    "R-1003"
+  ],
+  "expectedExport": [
+    {
+      "recordId": "R-1001",
+      "name": "ADA LOVELACE",
+      "amount": 12.5,
+      "active": true
+    },
+    {
+      "recordId": "R-1002",
+      "name": "GRACE HOPPER",
+      "amount": 0,
+      "active": true
+    }
+  ]
+}

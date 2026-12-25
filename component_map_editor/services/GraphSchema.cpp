@@ -139,6 +139,11 @@ const QString& connectionTokenKey()
     static const QString key = QStringLiteral("tokenKey");
     return key;
 }
+const QString& connectionOutputKey()
+{
+    static const QString key = QStringLiteral("outputKey");
+    return key;
+}
 const QString& connectionSourceSide()
 {
     static const QString key = QStringLiteral("sourceSide");
@@ -177,8 +182,8 @@ QStringList componentFieldOrder()
 QStringList connectionFieldOrder()
 {
     return {Keys::connectionId(),        Keys::connectionSourceId(), Keys::connectionTargetId(),
-            Keys::connectionLabel(),     Keys::connectionTokenKey(), Keys::connectionSourceSide(),
-            Keys::connectionTargetSide()};
+            Keys::connectionLabel(),     Keys::connectionTokenKey(), Keys::connectionOutputKey(),
+            Keys::connectionSourceSide(), Keys::connectionTargetSide()};
 }
 
 ConnectionModel::Side normalizeConnectionSide(int sideValue)
@@ -244,6 +249,8 @@ QJsonObject connectionToJson(const ConnectionModel* connection)
     obj[Keys::connectionLabel()] = connection->label();
     if (!connection->tokenKey().isEmpty())
         obj[Keys::connectionTokenKey()] = connection->tokenKey();
+    if (!connection->outputKey().isEmpty())
+        obj[Keys::connectionOutputKey()] = connection->outputKey();
     obj[Keys::connectionSourceSide()] = static_cast<int>(connection->sourceSide());
     obj[Keys::connectionTargetSide()] = static_cast<int>(connection->targetSide());
 
@@ -294,6 +301,7 @@ ConnectionModel* connectionFromCanonicalJson(const QJsonObject& obj)
                             obj[Keys::connectionTargetId()].toString(), obj[Keys::connectionLabel()].toString());
 
     connection->setTokenKey(obj[Keys::connectionTokenKey()].toString());
+    connection->setOutputKey(obj[Keys::connectionOutputKey()].toString());
     connection->setSourceSide(
         normalizeConnectionSide(obj[Keys::connectionSourceSide()].toInt(static_cast<int>(ConnectionModel::SideAuto))));
     connection->setTargetSide(

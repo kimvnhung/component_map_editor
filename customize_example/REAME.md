@@ -15,7 +15,8 @@ See the [canonical Editor–Core–Example interface reference](../docs/editor-c
 
 Build with `CME_BUILD_EXAMPLES=ON`, run the example with Core available, exercise one graph edit and one runtime operation, then stop Core and confirm that the runtime controls report a disconnected/error state.
 
-Step-by-step workflow guideline:
+Step-by-step workflow guidelines:
+- [REAL_WORLD_PIPELINE.md](docs/REAL_WORLD_PIPELINE.md) — real-world pipeline capability checklist, authoring walkthrough, and current validation boundaries.
 - [WORKFLOW_GUIDELINE_NEWTON_QUARTIC.md](WORKFLOW_GUIDELINE_NEWTON_QUARTIC.md)
 
 ## Intergrating Step

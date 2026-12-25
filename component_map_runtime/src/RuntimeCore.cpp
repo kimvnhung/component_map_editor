@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QDataStream>
 #include <QIODevice>
+#include <QSet>
 #include <utility>
 
 namespace
@@ -527,11 +528,26 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
             return false;
         }
     }
-    RuntimeEvent output;
-    RuntimeFailure failure;
     QByteArray state = m_stateStore.value(instanceId);
+    RuntimeContext context(instanceId, actorIt->componentType, state);
+    RuntimeHandlerResult handlerResult;
     ++m_dispatchedCount;
-    if (!actorIt->handler->process(event, state, &output, &failure))
+    if (actorIt->handler->providedOutputKeys().isEmpty())
+    {
+        RuntimeEvent output;
+        RuntimeFailure failure;
+        if (!actorIt->handler->process(event, state, &output, &failure))
+            handlerResult = {false, failure, {}};
+        else
+            handlerResult = {true, {}, output.eventId.isEmpty() ? QList<RuntimeEvent>{} : QList<RuntimeEvent>{output}};
+        context.setState(state);
+    }
+    else
+    {
+        handlerResult = invokeHandler(*actorIt->handler, event, context);
+    }
+    RuntimeFailure failure = handlerResult.failure;
+    if (!handlerResult.succeeded)
     {
         actorIt->status = ActorStatus::Failed;
         if (failure.code.isEmpty())
@@ -563,6 +579,7 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
         }
         return true;
     }
+    state = context.state();
     m_stateStore.setValue(instanceId, state);
 
     if (m_persistence)
@@ -581,25 +598,45 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
     }
 
     const auto &graph = m_deploymentManager->activeGraph();
-    for (const auto &route : graph.routes())
+    const QStringList outputKeys = actorIt->handler->providedOutputKeys();
+    QSet<QString> emittedKeys;
+    for (const RuntimeEvent &output : handlerResult.outputs)
     {
-        if (!route.enabled()
-            || QString::fromStdString(route.source_instance_id()) != instanceId)
+        if (!output.outputKey.isEmpty())
         {
-            continue;
+            if (!outputKeys.contains(output.outputKey) || emittedKeys.contains(output.outputKey))
+            {
+                RuntimeFailure routeFailure;
+                setFailure(&routeFailure, QStringLiteral("OUTPUT_KEY_INVALID"),
+                           QStringLiteral("Handler emitted an undeclared or duplicate output key."), output,
+                           instanceId);
+                recordFailure(routeFailure, QString());
+                continue;
+            }
+            emittedKeys.insert(output.outputKey);
         }
-        if (QString::fromStdString(route.message_type()) != output.messageType)
+        for (const auto &route : graph.routes())
         {
-            RuntimeFailure routeFailure;
-            setFailure(&routeFailure, QStringLiteral("DELIVERY_MESSAGE_TYPE_MISMATCH"),
-                       QStringLiteral("Event message type does not match route."), output,
-                       QString::fromStdString(route.target_instance_id()));
-            recordFailure(routeFailure, QString::fromStdString(route.connection_id()));
-            continue;
+            if (!route.enabled()
+                || QString::fromStdString(route.source_instance_id()) != instanceId)
+                continue;
+            if (QString::fromStdString(route.message_type()) != output.messageType)
+            {
+                RuntimeFailure routeFailure;
+                setFailure(&routeFailure, QStringLiteral("DELIVERY_MESSAGE_TYPE_MISMATCH"),
+                           QStringLiteral("Event message type does not match route."), output,
+                           QString::fromStdString(route.target_instance_id()));
+                recordFailure(routeFailure, QString::fromStdString(route.connection_id()));
+                continue;
+            }
+            if (!output.outputKey.isEmpty()
+                && !QString::fromStdString(route.output_key()).isEmpty()
+                && QString::fromStdString(route.output_key()) != output.outputKey)
+                continue;
+            RuntimeFailure deliveryFailure;
+            enqueueToActor(output, QString::fromStdString(route.target_instance_id()),
+                           QString::fromStdString(route.connection_id()), &deliveryFailure);
         }
-        RuntimeFailure deliveryFailure;
-        enqueueToActor(output, QString::fromStdString(route.target_instance_id()),
-                       QString::fromStdString(route.connection_id()), &deliveryFailure);
     }
     actorIt->status = actorIt->mailbox.empty() ? ActorStatus::Idle : ActorStatus::Busy;
     if (!actorIt->mailbox.empty() && !actorIt->queuedForScheduling)

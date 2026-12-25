@@ -201,6 +201,12 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
         deploymentComponent->set_state_schema_version(
             positiveIntegerProperty(component, options.stateSchemaVersionProperty,
                                     options.defaultStateSchemaVersion));
+        if (!component->componentIdentity().isEmpty())
+            deploymentComponent->set_component_identity(component->componentIdentity().toStdString());
+        if (!component->componentVersion().isEmpty())
+            deploymentComponent->set_component_version(component->componentVersion().toStdString());
+        deploymentComponent->set_resolution_policy(
+            stringProperty(component, QStringLiteral("resolutionPolicy")).toStdString());
 
         const QString compositeId = stringProperty(component, options.compositeGraphIdProperty);
         const QString compositeVersion = stringProperty(component, options.compositeGraphVersionProperty);
@@ -281,6 +287,11 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
         QString sourcePort = stringProperty(connection, options.sourcePortProperty);
         QString targetPort = stringProperty(connection, options.targetPortProperty);
         QString messageType = stringProperty(connection, options.messageTypeProperty);
+        if (!componentIds.contains(sourceId) || !componentIds.contains(targetId))
+        {
+            setError(error, QStringLiteral("Route %1 references an unknown component.").arg(id));
+            return false;
+        }
         if (options.requireExplicitRouteMetadata
             && !requireValue(sourcePort, routePath(i, QStringLiteral("source_port_id")), error))
             return false;
@@ -319,6 +330,7 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
         route->set_target_instance_id(targetId.toStdString());
         route->set_target_port_id(targetPort.toStdString());
         route->set_message_type(messageType.toStdString());
+        route->set_output_key(connection->outputKey().trimmed().toStdString());
         route->set_enabled(true);
     }
 

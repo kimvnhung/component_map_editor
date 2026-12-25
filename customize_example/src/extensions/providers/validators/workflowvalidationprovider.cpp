@@ -45,6 +45,7 @@ bool WorkflowValidationProvider::validateGraph(const cme::GraphSnapshot &graphSn
     QSet<QString> componentIds;
     int startCount = 0;
     int stopCount  = 0;
+    bool hasPipeline = false;
 
     for (const QVariant &v : components) {
         const QVariantMap component = v.toMap();
@@ -69,6 +70,8 @@ bool WorkflowValidationProvider::validateGraph(const cme::GraphSnapshot &graphSn
             componentIds.insert(id);
         }
 
+        if (type.startsWith(QStringLiteral("pipeline/")))
+            hasPipeline = true;
         if (type == QStringLiteral("start"))
             ++startCount;
         if (type == QStringLiteral("stop"))
@@ -90,7 +93,7 @@ bool WorkflowValidationProvider::validateGraph(const cme::GraphSnapshot &graphSn
         }
     }
 
-    if (startCount != 1) {
+    if (!hasPipeline && startCount != 1) {
         issues.append(makeIssue(QStringLiteral("W001"),
                                 QStringLiteral("error"),
                                 QStringLiteral("Graph must contain exactly one start component (found %1).").arg(startCount),
@@ -98,7 +101,7 @@ bool WorkflowValidationProvider::validateGraph(const cme::GraphSnapshot &graphSn
                                 QString()));
     }
 
-    if (stopCount != 1) {
+    if (!hasPipeline && stopCount != 1) {
         issues.append(makeIssue(QStringLiteral("W002"),
                                 QStringLiteral("error"),
                                 QStringLiteral("Graph must contain exactly one stop component (found %1).").arg(stopCount),

@@ -103,6 +103,13 @@ bool ComponentMapEditorFacade::validateGraph()
     return m_validationService.validate(&m_graph);
 }
 
+bool ComponentMapEditorFacade::clearGraph()
+{
+    m_undoStack.pushClearGraph(&m_graph);
+    return m_graph.componentCount() == 0 && m_graph.connectionCount() == 0
+        && m_graph.startComponentId().isEmpty();
+}
+
 void ComponentMapEditorFacade::rebuildRegistries()
 {
     m_typeRegistry.rebuildFromRegistry(m_contracts);

@@ -22,6 +22,7 @@ set(COMPONENT_MAP_RUNTIME_HEADERS
     include/component_map_runtime/ComponentDiscovery.h
     include/component_map_runtime/NetworkComponentSource.h
     include/component_map_runtime/RemoteWorkerExecutor.h
+    include/component_map_runtime/RecordPipelineExtension.h
 )
 
 set(COMPONENT_MAP_RUNTIME_SOURCES
@@ -41,6 +42,7 @@ set(COMPONENT_MAP_RUNTIME_SOURCES
     src/ComponentDiscovery.cpp
     src/NetworkComponentSource.cpp
     src/RemoteWorkerExecutor.cpp
+    src/RecordPipelineExtension.cpp
 )
 
 add_library(cme_runtime_core STATIC

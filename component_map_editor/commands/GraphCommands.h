@@ -127,6 +127,25 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// ClearGraphCommand — clears all graph content as one undoable operation
+// ---------------------------------------------------------------------------
+class ClearGraphCommand : public GraphCommand
+{
+public:
+    explicit ClearGraphCommand(GraphModel* graph);
+    ~ClearGraphCommand() override;
+    void undo() override;
+    void redo() override;
+
+private:
+    GraphModel* m_graph;
+    QList<ComponentModel*> m_components;
+    QList<ConnectionModel*> m_connections;
+    QString m_oldStartComponentId;
+    bool m_ownsObjects = false;
+};
+
+// ---------------------------------------------------------------------------
 // RemoveComponentWithConnectionsCommand
 // ---------------------------------------------------------------------------
 class RemoveComponentWithConnectionsCommand : public GraphCommand

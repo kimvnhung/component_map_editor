@@ -27,6 +27,9 @@ qt_add_executable(tst_CustomizeExampleAuthoring
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizevalidationprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/validators/workflowvalidationprovider.cpp
 )
+target_compile_definitions(tst_CustomizeExampleAuthoring PRIVATE
+    CUSTOMIZE_SAMPLE_RECORDS_FILE="${CMAKE_SOURCE_DIR}/customize_example/src/fixtures/sample_records.json"
+)
 
 target_link_libraries(tst_CustomizeExampleAuthoring
     PRIVATE

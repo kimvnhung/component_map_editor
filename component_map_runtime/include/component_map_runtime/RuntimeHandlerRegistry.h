@@ -3,7 +3,6 @@
 
 #include "component_map_runtime/RuntimeTypes.h"
 #include "component_map_runtime/ComponentContract.h"
-#include "component_map_runtime/ComponentContract.h"
 
 #include <functional>
 #include <memory>
@@ -82,6 +81,7 @@ public:
             context.setFailure(failure);
         }
     }
+    virtual QStringList providedOutputKeys() const { return {}; }
     virtual void onStop(RuntimeContext &) {}
 };
 
@@ -108,6 +108,7 @@ struct RuntimeComponentDefinition
     int stateSchemaVersion = 1;
     QStringList inputMessageTypes;
     QStringList outputMessageTypes;
+    QStringList outputKeys;
     ComponentDescriptor descriptor;
     bool hasDescriptor = false;
 };

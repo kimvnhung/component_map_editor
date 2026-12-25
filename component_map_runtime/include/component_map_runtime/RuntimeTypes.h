@@ -25,6 +25,9 @@ struct RuntimeEvent
     QString sourceComponentId;
     QString targetComponentId;
     QString idempotencyKey;
+    // Identifies a declared output key on the source handler. It is routing
+    // metadata, never a substitute for messageType or payload schema.
+    QString outputKey;
     QByteArray payload;
 };
 

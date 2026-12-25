@@ -38,6 +38,22 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: editorFacade.controller
+        function onConnectionRejected(sourceId, targetId, reason) {
+            statusLabel.text = "Connection rejected: " + reason;
+            statusLabel.color = "#c62828";
+        }
+        function onMutationBlocked(operationType, reason) {
+            statusLabel.text = "Edit blocked (" + operationType + "): " + reason;
+            statusLabel.color = "#c62828";
+        }
+        function onInvariantViolationRolledBack(operationType, violation) {
+            statusLabel.text = "Edit rolled back (" + operationType + "): " + violation;
+            statusLabel.color = "#c62828";
+        }
+    }
+
     // ExportService is owned by the public editor facade.
 
     // -----------------------------------------------------------------------
@@ -77,10 +93,10 @@ ApplicationWindow {
                 onClicked: {
                     var errs = validator.validationErrors(graph);
                     if (errs.length === 0) {
-                        statusLabel.text = "✓ Graph is valid";
+                        statusLabel.text = "✓ Editor validation passed (Core acceptance still required)";
                         statusLabel.color = "#2e7d32";
                     } else {
-                        statusLabel.text = "✗ " + errs.join("  |  ");
+                        statusLabel.text = "✗ Editor validation failed: " + errs.join("  |  ");
                         statusLabel.color = "#c62828";
                     }
                 }
@@ -132,8 +148,7 @@ ApplicationWindow {
                 onClicked: {
                     if (canvas)
                         canvas.resetAllState();
-                    graph.clear();
-                    undoStack.clear();
+                    editorFacade.clearGraph();
                 }
             }
 
@@ -141,6 +156,22 @@ ApplicationWindow {
                 text: "Reload Component Types"
                 onClicked: {
                     editorManager.reloadComponentTypes();
+                }
+            }
+
+            ToolButton {
+                text: "Refresh Catalog"
+                onClicked: {
+                    if (!window.coreConnected) {
+                        statusLabel.text = "✗ Core disconnected: catalog refresh unavailable";
+                        statusLabel.color = "#c62828";
+                    } else if (!editorManager.refreshRuntimeCatalog()) {
+                        statusLabel.text = "✗ Catalog refresh failed: " + editorManager.runtimeLastError;
+                        statusLabel.color = "#c62828";
+                    } else {
+                        statusLabel.text = "✓ Runtime catalog refreshed";
+                        statusLabel.color = "#2e7d32";
+                    }
                 }
             }
 

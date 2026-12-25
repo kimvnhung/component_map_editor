@@ -54,6 +54,14 @@ void ConnectionModel::setTokenKey(const QString &tokenKey)
     emit tokenKeyChanged();
 }
 
+QString ConnectionModel::outputKey() const { return m_outputKey; }
+void ConnectionModel::setOutputKey(const QString &outputKey)
+{
+    if (m_outputKey == outputKey) return;
+    m_outputKey = outputKey;
+    emit outputKeyChanged();
+}
+
 ConnectionModel::Side ConnectionModel::sourceSide() const { return m_sourceSide; }
 void ConnectionModel::setSourceSide(ConnectionModel::Side sourceSide)
 {

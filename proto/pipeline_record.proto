@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package cme.pipeline.v1;
+
+// Versioned record payload shared by the sample pipeline and Core handlers.
+message Record {
+  uint32 schema_version = 1;
+  string record_id = 2;
+  string name = 3;
+  double amount = 4;
+  bool active = 5;
+  bool rejected = 6;
+  string rejection_reason = 7;
+}
+
+message RecordBatch {
+  uint32 schema_version = 1;
+  repeated Record records = 2;
+}

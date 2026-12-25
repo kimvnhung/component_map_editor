@@ -42,6 +42,7 @@ const QString& connectionSourceId();
 const QString& connectionTargetId();
 const QString& connectionLabel();
 const QString& connectionTokenKey();
+const QString& connectionOutputKey();
 const QString& connectionSourceSide();
 const QString& connectionTargetSide();
 

@@ -2,6 +2,8 @@
 
 #include <memory>
 
+#include "pipeline_record.pb.h"
+#include "component_map_runtime/RecordPipelineExtension.h"
 #include "component_map_runtime/DeploymentManager.h"
 #include "component_map_runtime/RuntimeCore.h"
 
@@ -125,8 +127,111 @@ private slots:
     void actorsProcessFifoIndependently();
     void backgroundRuntimeProcessesWithoutProcessAll();
     void stoppedRuntimeRejectsNewEvents();
+    void recordPipelineRoutesValidatedAndRejectedBatches();
 
 };
+
+void tst_RuntimeCorePhase3::recordPipelineRoutesValidatedAndRejectedBatches()
+{
+    RuntimeFixture fixture;
+    QString error;
+    QVERIFY2(fixture.registry.registerExtension(cme::runtime::makeRecordPipelineExtension(), &error),
+             qPrintable(error));
+
+    cme::runtime::v1::DeploymentGraph graph;
+    graph.set_graph_version("pipeline-v1");
+    const auto addComponent = [&graph](const char *id, const char *type,
+                                       const char *input, const char *output) {
+        auto *component = graph.add_components();
+        component->set_instance_id(id);
+        component->set_component_type(type);
+        component->set_state_schema_version(1);
+        if (input) {
+            auto *in = component->add_ports();
+            in->set_port_id(input);
+            in->set_direction(cme::runtime::v1::PORT_DIRECTION_INPUT);
+            in->set_message_type("cme.pipeline.v1.RecordBatch");
+        }
+        if (output) {
+            auto *out = component->add_ports();
+            out->set_port_id(output);
+            out->set_direction(cme::runtime::v1::PORT_DIRECTION_OUTPUT);
+            out->set_message_type("cme.pipeline.v1.RecordBatch");
+        }
+        if (QString::fromLatin1(type) == QStringLiteral("pipeline/validate")) {
+            auto *reject = component->add_ports();
+            reject->set_port_id("rejects");
+            reject->set_direction(cme::runtime::v1::PORT_DIRECTION_OUTPUT);
+            reject->set_message_type("cme.pipeline.v1.RecordBatch");
+        }
+    };
+    addComponent("ingest", "pipeline/ingest", nullptr, "records");
+    addComponent("transform", "pipeline/transform", "records-in", "records-out");
+    addComponent("validate", "pipeline/validate", "records-in", "records-out");
+    addComponent("export", "pipeline/export", "records-in", nullptr);
+    addComponent("reject-export", "pipeline/export", "records-in", nullptr);
+    const auto addRoute = [&graph](const char *id, const char *source, const char *sourcePort,
+                                   const char *target, const char *key = "", const char *targetPort = "records") {
+        auto *route = graph.add_routes();
+        route->set_connection_id(id);
+        route->set_source_instance_id(source);
+        route->set_source_port_id(sourcePort);
+        route->set_target_instance_id(target);
+        route->set_target_port_id(targetPort);
+        route->set_message_type("cme.pipeline.v1.RecordBatch");
+        route->set_output_key(key);
+        route->set_enabled(true);
+    };
+    addRoute("r1", "ingest", "records", "transform", "", "records-in");
+    addRoute("r2", "transform", "records-out", "validate", "", "records-in");
+    addRoute("r3", "validate", "records-out", "export", "records", "records-in");
+    addRoute("r4", "validate", "records-out", "reject-export", "rejects", "records-in");
+    const auto validation = fixture.deployment.deploy(graph);
+    if (!validation.valid()) {
+        QStringList messages;
+        for (const auto &issue : validation.issues())
+            messages.append(QString::fromStdString(issue.code()) + QStringLiteral(": ")
+                            + QString::fromStdString(issue.message()));
+        QFAIL(qPrintable(messages.join(QStringLiteral(" | "))));
+    }
+    QVERIFY2(fixture.deployment.activate().valid(), "Pipeline graph should activate.");
+    QVERIFY2(fixture.engine.start(&error), qPrintable(error));
+
+    cme::pipeline::v1::RecordBatch input;
+    input.set_schema_version(1);
+    auto *ada = input.add_records();
+    ada->set_record_id("R-1001"); ada->set_name("ada lovelace"); ada->set_amount(12.5); ada->set_active(true);
+    auto *grace = input.add_records();
+    grace->set_record_id("R-1002"); grace->set_name("grace hopper"); grace->set_amount(0.0); grace->set_active(true);
+    auto *alan = input.add_records();
+    alan->set_record_id("R-1003"); alan->set_name("alan turing"); alan->set_amount(-2.0); alan->set_active(false);
+    std::string bytes;
+    QVERIFY(input.SerializeToString(&bytes));
+    cme::runtime::RuntimeEvent event;
+    event.eventId = "fixture-included-records-v1";
+    event.messageType = "cme.pipeline.v1.RecordBatch";
+    event.targetComponentId = "ingest";
+    event.payload = QByteArray(bytes.data(), static_cast<int>(bytes.size()));
+    QVERIFY(fixture.engine.publish(event));
+    QCOMPARE(fixture.engine.processAll(), qsizetype(5));
+
+    cme::pipeline::v1::RecordBatch exported;
+    QVERIFY(exported.ParseFromArray(fixture.engine.componentState("export").constData(),
+                                    fixture.engine.componentState("export").size()));
+    QCOMPARE(exported.records_size(), 2);
+    QCOMPARE(exported.records(0).record_id(), std::string("R-1001"));
+    QCOMPARE(exported.records(0).name(), std::string("ADA LOVELACE"));
+    QCOMPARE(exported.records(1).record_id(), std::string("R-1002"));
+    QCOMPARE(exported.records(1).name(), std::string("GRACE HOPPER"));
+    QCOMPARE(fixture.engine.completedCount(), qsizetype(5));
+    cme::pipeline::v1::RecordBatch rejected;
+    QVERIFY(rejected.ParseFromArray(fixture.engine.componentState("reject-export").constData(),
+                                    fixture.engine.componentState("reject-export").size()));
+    QCOMPARE(rejected.records_size(), 1);
+    QCOMPARE(rejected.records(0).record_id(), std::string("R-1003"));
+    QCOMPARE(rejected.records(0).rejection_reason(), std::string("amount must be non-negative"));
+    QVERIFY(fixture.engine.stop(&error));
+}
 
 void tst_RuntimeCorePhase3::backgroundRuntimeProcessesWithoutProcessAll()
 {

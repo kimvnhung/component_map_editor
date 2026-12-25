@@ -49,6 +49,7 @@ public:
     Q_INVOKABLE void pushSetConnectionProperty(ConnectionModel* connection, const QString& propertyName,
                                                const QVariant& newValue);
     Q_INVOKABLE void pushSetGraphProperty(GraphModel* graph, const QString& propertyName, const QVariant& newValue);
+    Q_INVOKABLE void pushClearGraph(GraphModel* graph);
 
     Q_INVOKABLE void pushAddConnection(GraphModel* graph, ConnectionModel* connection);
     Q_INVOKABLE void pushAddConnectionBySpec(GraphModel* graph, const QString& connectionId, const QString& sourceId,
