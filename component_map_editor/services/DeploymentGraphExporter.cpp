@@ -201,10 +201,7 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
         deploymentComponent->set_state_schema_version(
             positiveIntegerProperty(component, options.stateSchemaVersionProperty,
                                     options.defaultStateSchemaVersion));
-        if (!component->componentIdentity().isEmpty())
-            deploymentComponent->set_component_identity(component->componentIdentity().toStdString());
-        if (!component->componentVersion().isEmpty())
-            deploymentComponent->set_component_version(component->componentVersion().toStdString());
+        // Example extension descriptors are editor-local; Core resolves handler types through its own catalog.
         deploymentComponent->set_resolution_policy(
             stringProperty(component, QStringLiteral("resolutionPolicy")).toStdString());
 
@@ -236,10 +233,12 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
                 }
                 knownPorts.insert(id);
                 auto *deploymentPort = deploymentComponent->add_ports();
-                deploymentPort->set_port_id(id.toStdString());
+                deploymentPort->set_port_id(direction == QStringLiteral("input")
+                    ? QStringLiteral("input").toStdString() : QStringLiteral("output").toStdString());
                 deploymentPort->set_direction(direction == QStringLiteral("input")
                     ? cme::runtime::v1::PORT_DIRECTION_INPUT : cme::runtime::v1::PORT_DIRECTION_OUTPUT);
                 deploymentPort->set_message_type(payloadType.toStdString());
+                deploymentPort->set_cardinality(cme::runtime::v1::PORT_CARDINALITY_SINGLE);
             }
         }
         if (knownPorts.isEmpty()

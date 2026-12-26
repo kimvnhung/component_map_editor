@@ -335,6 +335,8 @@ FlattenResult FlattenCompiler::compile(const DeploymentGraph &deployment) const
             flattened.sourceDefinitionPath = source.definition;
             flattened.targetDefinitionPath = target.definition;
             flattened.boundaryPath = prefix;
+            flattened.outputKey = QString::fromStdString(route.output_key());
+            flattened.enabled = route.enabled();
             result.plan.routes.append(flattened);
         }
     };
@@ -367,7 +369,8 @@ FlattenResult FlattenCompiler::compile(const DeploymentGraph &deployment) const
         stream << "route\n" << route.routeId << '\n' << route.sourceLeafPath << '\n'
                << route.sourcePort << '\n' << route.targetLeafPath << '\n' << route.targetPort << '\n'
                << route.messageType << '\n' << route.sourceDefinitionPath << '\n'
-               << route.targetDefinitionPath << '\n' << route.boundaryPath << '\n';
+               << route.targetDefinitionPath << '\n' << route.boundaryPath << '\n'
+               << route.outputKey << '\n' << route.enabled << '\n';
     stream.flush();
     result.plan.hash = QCryptographicHash::hash(canonical, QCryptographicHash::Sha256);
     result.valid = result.issues.isEmpty();

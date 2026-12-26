@@ -71,8 +71,10 @@ void tst_Phase6CutoverReadiness::exampleQmlAuthoringUsesPublishedOperations()
              "File open must use the public export service");
     QVERIFY2(mainQml.contains(QStringLiteral("exporter.importFromJson(graph, importDialog.jsonText)")),
              "Paste import must use the public export service");
-    QVERIFY2(mainQml.contains(QStringLiteral("editorManager.reloadComponentTypes()")),
-             "Customize example must reload provider-backed component types through the manager");
+    QVERIFY2(mainQml.contains(QStringLiteral("editorManager.reloadComponentTypes()"))
+                 && mainQml.contains(QStringLiteral("window.componentTypeRegistry = editorManager.componentTypeRegistry"))
+                 && mainQml.contains(QStringLiteral("componentTypeRegistry: window.componentTypeRegistry")),
+             "Reload must notify QML consumers of manager registry updates");
     QVERIFY2(mainQml.contains(QStringLiteral("editorManager.deployAndActivate(")),
              "Customize example must deploy through the public manager API");
     QVERIFY2(mainQml.contains(QStringLiteral("editorManager.refreshRuntimeCatalog()")),
@@ -99,8 +101,28 @@ void tst_Phase6CutoverReadiness::exampleQmlAuthoringUsesPublishedOperations()
              "Sample graph identity must be set through the public facade");
     QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.setConnectionOutputKey(")),
              "Output-key edits must use the undo-aware public facade");
+    QVERIFY2(mainQml.contains(QStringLiteral("Array.isArray(summary.valid)"))
+                 && mainQml.contains(QStringLiteral("Core valid records:"))
+                 && mainQml.contains(QStringLiteral("Core rejected records:")),
+             "Core record observation must validate the summary shape and render both result sets");
+    QVERIFY2(mainQml.contains(QStringLiteral("try {"))
+                 && mainQml.contains(QStringLiteral("JSON.parse(sampleRecordsJson)")),
+             "The included fixture must be validated before publishing records");
     QVERIFY2(mainQml.contains(QStringLiteral("sourceOutputProperties.map(")),
              "Output-key choices must come from the selected source descriptor");
+    QVERIFY2(mainQml.contains(QStringLiteral("createComponentWithId(\"sample-reject-export\", \"pipeline/export\""))
+                 && mainQml.contains(QStringLiteral("connectPorts(validate, rejectedOutput)")),
+             "The sample pipeline must expose and route its rejection branch through public APIs");
+    QVERIFY2(mainQml.contains(QStringLiteral("setConnectionOutputKey(c4, \"rejects\")")),
+             "The sample rejection branch must select the validator's rejects output key");
+    QVERIFY2(mainQml.contains(QStringLiteral("Reuse Published Package"))
+                 && !mainQml.contains(QStringLiteral("exportGraphComponentPackage(\"sample.pipeline\", \"1.0.0\", \"Included Records Pipeline\", [])")),
+             "Package reuse must import an already-published snapshot rather than republish the current graph");
+    QVERIFY2(mainQml.contains(QStringLiteral("Resolve Package"))
+                 && mainQml.contains(QStringLiteral("resolveGraphComponentPackages("))
+                 && mainQml.contains(QStringLiteral("Package resolution failed:"))
+                 && mainQml.contains(QStringLiteral("New package versions published:")),
+             "Package resolution failures and version changes must be visible in the UI");
     QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.clearGraph()")),
              "Clear must use the public facade");
     const QString canvasQml = readTextFile(QStringLiteral("component_map_editor/ui/qml/GraphCanvas.qml"));

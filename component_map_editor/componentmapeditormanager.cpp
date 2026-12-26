@@ -85,7 +85,7 @@ bool ComponentMapEditorManager::refreshRuntimeCatalog()
     }
 
     m_runtimeCatalog = descriptors;
-    m_componentTypeRegistry->replaceFromRuntimeCatalog(m_runtimeCatalog);
+    m_componentTypeRegistry->overlayFromRuntimeCatalog(m_runtimeCatalog);
     if (m_propertySchemaRegistry)
         m_propertySchemaRegistry->replaceFromRuntimeCatalog(m_runtimeCatalog);
     m_runtimeLastError.clear();
@@ -143,6 +143,7 @@ void ComponentMapEditorManager::setRuntimeAddress(const QString &address)
         return;
 
     m_runtimeClient->setAddress(address);
+    clearPackageDeploymentPins();
     m_runtimeStatus = QStringLiteral("unknown");
     m_runtimeActiveGraphVersion.clear();
     m_runtimeLastError.clear();
@@ -169,6 +170,7 @@ bool ComponentMapEditorManager::refreshRuntimeStatus()
     QString error;
     if (!m_runtimeClient->runtimeStatus(&response, &error))
     {
+        clearPackageDeploymentPins();
         m_runtimeStatus = QStringLiteral("unreachable");
         m_runtimeActiveGraphVersion.clear();
         m_runtimeLastError = error;
@@ -178,7 +180,10 @@ bool ComponentMapEditorManager::refreshRuntimeStatus()
 
     m_runtimeStatus = QString::fromStdString(
         cme::runtime::v1::RuntimeStatus_Name(response.status())).toLower();
-    m_runtimeActiveGraphVersion = QString::fromStdString(response.graph_version());
+    const QString activeGraphVersion = QString::fromStdString(response.graph_version());
+    if (!m_runtimeActiveGraphVersion.isEmpty() && activeGraphVersion != m_runtimeActiveGraphVersion)
+        clearPackageDeploymentPins();
+    m_runtimeActiveGraphVersion = activeGraphVersion;
     m_runtimeLastError.clear();
     emit runtimeStatusChanged();
     return true;
@@ -217,7 +222,10 @@ bool ComponentMapEditorManager::deployAndActivate(GraphModel *graph, const QStri
     m_packageDeploymentPins.insert(m_pendingPackageVersions);
     m_pendingPackageVersions.clear();
     m_runtimeLastError.clear();
-    return refreshRuntimeStatus();
+    const bool refreshed = refreshRuntimeStatus();
+    if (!refreshed)
+        clearPackageDeploymentPins();
+    return refreshed;
 }
 
 bool ComponentMapEditorManager::publishPipelineRecords(const QString &componentId,

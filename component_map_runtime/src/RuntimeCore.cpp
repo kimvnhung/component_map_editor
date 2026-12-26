@@ -510,6 +510,8 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
     {
         return false;
     }
+    const QString stateKey = actorIt->qualifiedPath.startsWith(QStringLiteral("root/"))
+        ? actorIt->qualifiedPath.mid(5) : actorIt->qualifiedPath;
     RuntimeEvent event;
     if (!actorIt->mailbox.dequeue(&event))
     {
@@ -528,18 +530,8 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
             return false;
         }
     }
-    QByteArray state = m_stateStore.value(instanceId);
-    const auto &activeGraph = m_deploymentManager->activeGraph();
-    QHash<QString, QString> properties;
-    for (const auto &component : activeGraph.components()) {
-        if (component.instance_id() == instanceId) {
-            properties = QHash<QString, QString>();
-            for (const auto &entry : component.properties())
-                properties.insert(QString::fromStdString(entry.first), QString::fromStdString(entry.second));
-            break;
-        }
-    }
-    RuntimeContext context(instanceId, actorIt->componentType, state, properties);
+    QByteArray state = m_stateStore.value(stateKey);
+    RuntimeContext context(actorIt->qualifiedPath, actorIt->componentType, state, actorIt->properties);
     RuntimeHandlerResult handlerResult;
     ++m_dispatchedCount;
     if (actorIt->handler->providedOutputKeys().isEmpty())
@@ -590,7 +582,7 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
         return true;
     }
     state = context.state();
-    m_stateStore.setValue(instanceId, state);
+    m_stateStore.setValue(stateKey, state);
 
     if (m_persistence)
     {
@@ -608,6 +600,21 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
     }
 
     const auto &graph = m_deploymentManager->activeGraph();
+    const auto &executionPlan = m_deploymentManager->activePlan();
+    const auto routes = executionPlan.routes;
+    QHash<QString, QString> flattenedToActor;
+    for (const auto &component : graph.components()) {
+        const QString id = QString::fromStdString(component.instance_id());
+        flattenedToActor.insert(QStringLiteral("root/") + id, id);
+    }
+    for (const auto &definition : graph.graph_definitions()) {
+        const QString scope = QString::fromStdString(definition.graph_id()) + QLatin1Char('@')
+                              + QString::fromStdString(definition.graph_version());
+        for (const auto &component : definition.components()) {
+            const QString path = scope + QLatin1Char('/') + QString::fromStdString(component.instance_id());
+            flattenedToActor.insert(path, QStringLiteral("root/") + path);
+        }
+    }
     const QStringList outputKeys = actorIt->handler->providedOutputKeys();
     QSet<QString> emittedKeys;
     for (const RuntimeEvent &output : handlerResult.outputs)
@@ -625,27 +632,26 @@ bool RuntimeEngine::dispatchFromActor(const QString &instanceId)
             }
             emittedKeys.insert(output.outputKey);
         }
-        for (const auto &route : graph.routes())
+        for (const auto &route : routes)
         {
-            if (!route.enabled()
-                || QString::fromStdString(route.source_instance_id()) != instanceId)
+            if (route.sourceLeafPath != actorIt->qualifiedPath || !route.enabled)
                 continue;
-            if (QString::fromStdString(route.message_type()) != output.messageType)
+            if (route.messageType != output.messageType)
             {
                 RuntimeFailure routeFailure;
                 setFailure(&routeFailure, QStringLiteral("DELIVERY_MESSAGE_TYPE_MISMATCH"),
                            QStringLiteral("Event message type does not match route."), output,
-                           QString::fromStdString(route.target_instance_id()));
-                recordFailure(routeFailure, QString::fromStdString(route.connection_id()));
+                           route.targetLeafPath);
+                recordFailure(routeFailure, route.routeId);
                 continue;
             }
-            if (!output.outputKey.isEmpty()
-                && !QString::fromStdString(route.output_key()).isEmpty()
-                && QString::fromStdString(route.output_key()) != output.outputKey)
+            if (!route.outputKey.isEmpty() && route.outputKey != output.outputKey)
                 continue;
             RuntimeFailure deliveryFailure;
-            enqueueToActor(output, QString::fromStdString(route.target_instance_id()),
-                           QString::fromStdString(route.connection_id()), &deliveryFailure);
+            const QString targetActor = flattenedToActor.value(route.targetLeafPath);
+            RuntimeEvent routed = output;
+            routed.targetComponentId = targetActor;
+            enqueueToActor(routed, targetActor, route.routeId, &deliveryFailure);
         }
     }
     actorIt->status = actorIt->mailbox.empty() ? ActorStatus::Idle : ActorStatus::Busy;
@@ -687,26 +693,62 @@ bool RuntimeEngine::resolveActors(QString *error)
     m_readyActors.clear();
     m_stateStore.clear();
     const auto &graph = m_deploymentManager->activeGraph();
-    for (const auto &component : graph.components())
+    const auto flattened = m_deploymentManager->activePlan();
+    QHash<QString, const cme::runtime::v1::ComponentInstance *> components;
+    QHash<QString, QString> flattenedToActor;
+    for (const auto &component : graph.components()) {
+        const QString id = QString::fromStdString(component.instance_id());
+        components.insert(QStringLiteral("root/") + id, &component);
+        flattenedToActor.insert(QStringLiteral("root/") + id, id);
+    }
+    for (const auto &definition : graph.graph_definitions()) {
+        const QString scope = QString::fromStdString(definition.graph_id()) + QLatin1Char('@')
+                              + QString::fromStdString(definition.graph_version());
+        for (const auto &component : definition.components()) {
+            const QString componentPath = scope + QLatin1Char('/') + QString::fromStdString(component.instance_id());
+            components.insert(componentPath, &component);
+            flattenedToActor.insert(componentPath, componentPath);
+        }
+    }
+    for (const auto &leaf : flattened.leaves)
     {
-        const QString instanceId = QString::fromStdString(component.instance_id());
-        auto handler = m_handlerRegistry->create(QString::fromStdString(component.component_type()));
-        if (!handler)
-        {
-            if (error)
-            {
-                *error = QStringLiteral("Handler not found for component type: %1")
-                             .arg(QString::fromStdString(component.component_type()));
-            }
+        const QString instanceId = leaf.qualifiedPath.startsWith(QStringLiteral("root/"))
+            ? leaf.qualifiedPath.mid(5) : leaf.qualifiedPath.mid(leaf.qualifiedPath.lastIndexOf(QLatin1Char('/')) + 1);
+        const auto componentId = leaf.qualifiedPath.section(QLatin1Char('/'), -1);
+        const auto component = components.value(
+            leaf.graphScope + QLatin1Char('/') + componentId,
+            components.value(leaf.qualifiedPath, nullptr));
+        if (!component) {
+            if (error) *error = QStringLiteral("Flattened component not found: %1").arg(leaf.qualifiedPath);
             m_actors.clear();
             return false;
         }
-        Actor actor{QString::fromStdString(component.component_type()),
-                    Mailbox(m_mailboxCapacity),
-                    std::shared_ptr<RuntimeHandler>(std::move(handler)),
-                    ActorStatus::Idle,
-                    false};
+        const QString componentType = leaf.componentType;
+        auto handler = m_handlerRegistry->create(componentType);
+        if (!handler)
+        {
+            if (error)
+                *error = QStringLiteral("Handler not found for component type: %1").arg(componentType);
+            m_actors.clear();
+            return false;
+        }
+        QHash<QString, QString> properties;
+        for (const auto &entry : component->properties())
+            properties.insert(QString::fromStdString(entry.first), QString::fromStdString(entry.second));
+        Actor actor;
+        actor.componentType = componentType;
+        actor.qualifiedPath = leaf.qualifiedPath;
+        actor.properties = properties;
+        actor.mailbox = Mailbox(m_mailboxCapacity);
+        actor.handler = std::shared_ptr<RuntimeHandler>(std::move(handler));
+        actor.status = ActorStatus::Idle;
+        actor.queuedForScheduling = false;
+        flattenedToActor.insert(leaf.qualifiedPath, instanceId);
         m_actors.insert(instanceId, std::move(actor));
+        const QString routedPath = leaf.qualifiedPath.startsWith(QStringLiteral("root/"))
+            ? leaf.qualifiedPath.mid(5) : leaf.qualifiedPath;
+        if (routedPath != instanceId)
+            m_actors.insert(routedPath, m_actors.value(instanceId));
     }
     return true;
 }

@@ -8,6 +8,7 @@ class DeploymentGraphExporterTests : public QObject
 
 private slots:
     void exportsComponentsRoutesAndProperties();
+    void editorLocalDescriptorIdentityIsNotSentAsRuntimeCatalogIdentity();
     void usesDeploymentMetadataFromConnection();
     void rejectsMissingRequiredGraphData();
     void rejectsRoutesWithoutExplicitMetadata();
@@ -76,6 +77,33 @@ void DeploymentGraphExporterTests::exportsComponentsRoutesAndProperties()
     QCOMPARE(QString::fromStdString(deployment.routes(0).target_port_id()), QStringLiteral("in"));
     QCOMPARE(QString::fromStdString(deployment.routes(0).message_type()), QStringLiteral("orders.created"));
     QVERIFY(deployment.routes(0).enabled());
+}
+
+void DeploymentGraphExporterTests::editorLocalDescriptorIdentityIsNotSentAsRuntimeCatalogIdentity()
+{
+    GraphModel graph;
+    graph.setId(QStringLiteral("local-extension"));
+    auto *component = new ComponentModel(QStringLiteral("ingest"), QStringLiteral("Ingest"), 0, 0,
+                                         QStringLiteral("#fff"), QStringLiteral("pipeline/ingest"));
+    component->applyRuntimeDescriptor(QVariantMap{
+        {QStringLiteral("identity"), QStringLiteral("pipeline/ingest")},
+        {QStringLiteral("version"), QStringLiteral("1.0.0")},
+        {QStringLiteral("ports"), QVariantList{QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("input")},
+            {QStringLiteral("direction"), QStringLiteral("input")},
+            {QStringLiteral("messageType"), QStringLiteral("records")}}}}});
+    graph.addComponent(component);
+
+    cme::editor::DeploymentGraphExporter::Options options;
+    options.graphVersion = QStringLiteral("v1");
+    cme::runtime::v1::DeploymentGraph deployment;
+    QString error;
+    QVERIFY2(cme::editor::DeploymentGraphExporter::exportGraph(&graph, options, &deployment, &error),
+             qPrintable(error));
+    QVERIFY(deployment.components(0).component_identity().empty());
+    QVERIFY(deployment.components(0).component_version().empty());
+    QCOMPARE(QString::fromStdString(deployment.components(0).component_type()), QStringLiteral("pipeline/ingest"));
+    QCOMPARE(QString::fromStdString(deployment.components(0).ports(0).port_id()), QStringLiteral("input"));
 }
 
 void DeploymentGraphExporterTests::usesDeploymentMetadataFromConnection()

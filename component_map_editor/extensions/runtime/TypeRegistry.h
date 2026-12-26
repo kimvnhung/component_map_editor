@@ -52,6 +52,7 @@ public:
     void rebuildFromRegistry(const ExtensionContractRegistry &registry);
     void replaceFromRuntimeCatalog(const QVariantList &descriptors);
     bool hasRuntimeCatalog() const { return m_hasRuntimeCatalog; }
+    void overlayFromRuntimeCatalog(const QVariantList &descriptors);
 
     // ---------- Component-type lookups (O(1) after rebuild) -----------------
 

@@ -90,6 +90,31 @@ private slots:
         QVERIFY(!tr.hasComponentType(QStringLiteral("start")));
     }
 
+    void runtimeCatalogOverlayPreservesExtensionFallbackAndOverridesMatchingTypes()
+    {
+        StubComponentTypeProvider provider(QStringLiteral("provider.local"),
+                                           {QStringLiteral("pipeline/ingest"), QStringLiteral("start")});
+        ExtensionContractRegistry reg(coreV1());
+        QVERIFY(reg.registerComponentTypeProvider(&provider));
+        TypeRegistry tr;
+        tr.rebuildFromRegistry(reg);
+
+        const QVariantMap runtimeDescriptor{
+            {QStringLiteral("identity"), QStringLiteral("pipeline/ingest")},
+            {QStringLiteral("version"), QStringLiteral("1.0.0")},
+            {QStringLiteral("title"), QStringLiteral("Runtime Ingest")},
+            {QStringLiteral("defaultProperties"), QVariantMap{{QStringLiteral("datasetId"), QStringLiteral("runtime")}}}
+        };
+        tr.overlayFromRuntimeCatalog({runtimeDescriptor});
+
+        QCOMPARE(tr.componentTypeIds(), QStringList({QStringLiteral("pipeline/ingest"), QStringLiteral("start")}));
+        QCOMPARE(tr.componentTypeDescriptor(QStringLiteral("pipeline/ingest")).value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Runtime Ingest"));
+        QVERIFY(tr.hasComponentType(QStringLiteral("start")));
+        QCOMPARE(tr.defaultComponentProperties(QStringLiteral("pipeline/ingest")).value(QStringLiteral("datasetId")).toString(),
+                 QStringLiteral("runtime"));
+    }
+
     void emptyRegistryAllowsAllConnections()
     {
         ExtensionContractRegistry reg(coreV1());

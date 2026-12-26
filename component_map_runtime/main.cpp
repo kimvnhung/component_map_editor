@@ -1,6 +1,7 @@
 #include <QCoreApplication>
 #include <QCommandLineParser>
 #include <QDebug>
+#include <QStandardPaths>
 
 #include "component_map_runtime/RuntimeGrpcServer.h"
 #include "component_map_runtime/BuiltinFactoryExtension.h"
@@ -16,9 +17,13 @@ int main(int argc, char *argv[])
     QCommandLineOption addressOption(QStringList() << "a" << "address", "gRPC address.", "address", "127.0.0.1:50051");
     QCommandLineOption databaseOption(QStringList() << "d" << "database", "SQLite database path.", "path", "component_map_runtime.sqlite");
     QCommandLineOption runtimeOption(QStringList() << "r" << "runtime-id", "Runtime ID.", "id", "component-map-runtime");
+    QCommandLineOption packageStoreOption(QStringList() << "p" << "package-store", "Graph Component package-store snapshot.", "path",
+                                          QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+                                              + QStringLiteral("/packages.pb"));
     parser.addOption(addressOption);
     parser.addOption(databaseOption);
     parser.addOption(runtimeOption);
+    parser.addOption(packageStoreOption);
     parser.process(application);
 
     cme::runtime::v1::RuntimeDescriptor descriptor;
@@ -50,7 +55,13 @@ int main(int argc, char *argv[])
             return 1;
         }
     }
-    cme::runtime::DeploymentManager deployment(&service, &registry, &catalog);
+    cme::runtime::GraphComponentPackageStore packageStore;
+    if (!packageStore.setStoragePath(parser.value(packageStoreOption), &error))
+    {
+        qCritical().noquote() << error;
+        return 1;
+    }
+    cme::runtime::DeploymentManager deployment(&service, &registry, &catalog, &packageStore);
     cme::runtime::RuntimePersistence persistence;
     if (!persistence.open(parser.value(databaseOption), parser.value(runtimeOption), &error))
     {

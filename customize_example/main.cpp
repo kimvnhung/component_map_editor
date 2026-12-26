@@ -10,6 +10,7 @@
 #include <extensions/providers/customizevalidationprovider.h>
 
 #include <extensions/contracts/builders/ExtensionContractRegistryBuilder.h>
+#include <extensions/providers/customizeextensionpack.h>
 #include <extensions/contracts/builders/ExtensionPackBuilder.h>
 #include <extensions/contracts/IPropertySchemaProvider.h>
 #include <extensions/contracts/IConnectionPolicyProvider.h>
@@ -52,11 +53,19 @@ int main(int argc, char* argv[])
         return -1;
     }
 
+    auto customizePack = std::make_unique<CustomizeExtensionPack>();
     std::unique_ptr<ComponentMapEditorManager> manager;
+    auto extensionRegistry = ExtensionContractRegistryBuilder().build();
+    QString extensionError;
+    if (!customizePack->registerAll(*extensionRegistry, &extensionError)) {
+        qCritical() << "Failed to register customize extension pack:" << extensionError;
+        return -1;
+    }
+
     try
     {
         manager = ComponentMapEditorManagerBuilder()
-                      .withExtensionContractRegistry(ExtensionContractRegistryBuilder().build())
+                      .withExtensionContractRegistry(std::move(extensionRegistry))
                       .withRuleFilePath(EXAMPLE_EXTENSION_RULE_FILE)
                       .withManifestDirectory(EXAMPLE_EXTENSION_MANIFEST_DIR)
                       .build();
@@ -79,6 +88,9 @@ int main(int argc, char* argv[])
         qCritical() << "Failed to load included sample records:" << sampleRecordsFile.errorString();
         return -1;
     }
+
+    facade.graph()->setId(QStringLiteral("included-records-sample-pipeline"));
+    manager->setRuntimeAddress(QStringLiteral("127.0.0.1:50051"));
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"),

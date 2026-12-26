@@ -75,6 +75,8 @@ qt_add_qml_module(customize_example_app
         ${QML_FILES}
     SOURCES
         ${SOURCE_FILES}
+        src/extensions/providers/customizeextensionpack.cpp
+        src/extensions/providers/customizeextensionpack.h
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.

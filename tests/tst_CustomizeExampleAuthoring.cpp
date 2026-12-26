@@ -18,6 +18,29 @@ class tst_CustomizeExampleAuthoring : public QObject
     Q_OBJECT
 
 private slots:
+    void packageUiExposesResolutionDiagnosticsAndVersionChanges()
+    {
+        QFile qml(QStringLiteral(CME_CUSTOMIZE_QML_FILE));
+        QVERIFY2(qml.open(QIODevice::ReadOnly), qPrintable(qml.errorString()));
+        const QString source = QString::fromUtf8(qml.readAll());
+        QVERIFY(source.contains(QStringLiteral("Resolve Package")));
+        QVERIFY(source.contains(QStringLiteral("resolveGraphComponentPackages(")));
+        QVERIFY(source.contains(QStringLiteral("Package resolution failed:")));
+        QVERIFY(source.contains(QStringLiteral("New package versions published:")));
+        QVERIFY(source.contains(QStringLiteral("window.packageStatus")));
+    }
+
+    void deployValidatesFixtureBeforeCallingCore()
+    {
+        QFile qml(QStringLiteral(CME_CUSTOMIZE_QML_FILE));
+        QVERIFY2(qml.open(QIODevice::ReadOnly), qPrintable(qml.errorString()));
+        const QString source = QString::fromUtf8(qml.readAll());
+        const int parse = source.indexOf("fixture = JSON.parse(sampleRecordsJson)");
+        const int deploy = source.indexOf("editorManager.deployAndActivate(graph, graphVersionField.text)");
+        QVERIFY(parse >= 0);
+        QVERIFY(deploy > parse);
+    }
+
     void includedSampleRecordsAreDeterministicAndExportable()
     {
         QFile fixture(QStringLiteral(CUSTOMIZE_SAMPLE_RECORDS_FILE));
@@ -132,8 +155,9 @@ private slots:
         const QString transform = facade.createComponent(QStringLiteral("pipeline/transform"), 160, 0);
         const QString validate = facade.createComponent(QStringLiteral("pipeline/validate"), 320, 0);
         const QString output = facade.createComponent(QStringLiteral("pipeline/export"), 480, 0);
+        const QString rejectedOutput = facade.createComponent(QStringLiteral("pipeline/export"), 480, 120);
         QVERIFY(!ingest.isEmpty()); QVERIFY(!transform.isEmpty());
-        QVERIFY(!validate.isEmpty()); QVERIFY(!output.isEmpty());
+        QVERIFY(!validate.isEmpty()); QVERIFY(!output.isEmpty()); QVERIFY(!rejectedOutput.isEmpty());
         QCOMPARE(facade.graph()->componentById(ingest)->componentIdentity(), QStringLiteral("pipeline/ingest"));
         QCOMPARE(facade.graph()->componentById(ingest)->componentVersion(), QStringLiteral("1.0.0"));
         QCOMPARE(facade.propertySchemaRegistry()->componentSchemaRows(QStringLiteral("pipeline/ingest")).size(), 1);
@@ -144,10 +168,12 @@ private slots:
         const QString c1 = facade.connectPorts(ingest, transform);
         const QString c2 = facade.connectPorts(transform, validate);
         const QString c3 = facade.connectPorts(validate, output);
-        QVERIFY(!c1.isEmpty()); QVERIFY(!c2.isEmpty()); QVERIFY(!c3.isEmpty());
-        facade.graph()->connectionById(c1)->setOutputKey(QStringLiteral("records"));
-        facade.graph()->connectionById(c2)->setOutputKey(QStringLiteral("records"));
-        facade.graph()->connectionById(c3)->setOutputKey(QStringLiteral("records"));
+        const QString c4 = facade.connectPorts(validate, rejectedOutput);
+        QVERIFY(!c1.isEmpty()); QVERIFY(!c2.isEmpty()); QVERIFY(!c3.isEmpty()); QVERIFY(!c4.isEmpty());
+        QVERIFY(facade.setConnectionOutputKey(c1, QStringLiteral("records")));
+        QVERIFY(facade.setConnectionOutputKey(c2, QStringLiteral("records")));
+        QVERIFY(facade.setConnectionOutputKey(c3, QStringLiteral("records")));
+        QVERIFY(facade.setConnectionOutputKey(c4, QStringLiteral("rejects")));
         QVERIFY(!facade.setConnectionOutputKey(QStringLiteral("missing"), QStringLiteral("rejects")));
         QVERIFY(facade.setGraphIdentity(QStringLiteral("Included Records — Sample Pipeline")));
         QCOMPARE(facade.graph()->title(), QStringLiteral("Included Records — Sample Pipeline"));
@@ -157,10 +183,11 @@ private slots:
         cme::runtime::v1::DeploymentGraph deployment;
         QVERIFY2(cme::editor::DeploymentGraphExporter::exportGraph(facade.graph(), options, &deployment, &error),
                  qPrintable(error));
-        QCOMPARE(deployment.components_size(), 4);
-        QCOMPARE(deployment.routes_size(), 3);
+        QCOMPARE(deployment.components_size(), 5);
+        QCOMPARE(deployment.routes_size(), 4);
         QCOMPARE(QString::fromStdString(deployment.routes(2).output_key()), QStringLiteral("records"));
-        QCOMPARE(QString::fromStdString(deployment.components(0).component_identity()), QStringLiteral("pipeline/ingest"));
+        QCOMPARE(QString::fromStdString(deployment.routes(3).output_key()), QStringLiteral("rejects"));
+        QVERIFY(deployment.components(0).component_identity().empty());
         QCOMPARE(deployment.components(0).ports_size(), 1);
         QCOMPARE(QString::fromStdString(deployment.components(0).ports(0).port_id()), QStringLiteral("records-out"));
     }

@@ -38,6 +38,7 @@ qt_add_executable(tst_CustomizeExampleAuthoring
 )
 target_compile_definitions(tst_CustomizeExampleAuthoring PRIVATE
     CUSTOMIZE_SAMPLE_RECORDS_FILE="${CMAKE_SOURCE_DIR}/customize_example/src/fixtures/sample_records.json"
+    CME_CUSTOMIZE_QML_FILE="${CMAKE_SOURCE_DIR}/customize_example/qml/Main.qml"
 )
 
 target_link_libraries(tst_CustomizeExampleAuthoring

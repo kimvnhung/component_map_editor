@@ -166,10 +166,10 @@ RuntimeExtensionPack makeRecordPipelineExtension()
     pack.extensionId = QStringLiteral("component-map.record-pipeline");
     pack.version = QStringLiteral("1.0.0");
     const QList<std::tuple<QString, QString, QString, bool>> entries = {
-        std::make_tuple(QStringLiteral("pipeline/ingest"), QStringLiteral("input"), QStringLiteral("records"), false),
-        std::make_tuple(QStringLiteral("pipeline/transform"), QStringLiteral("records"), QStringLiteral("records"), false),
-        std::make_tuple(QStringLiteral("pipeline/validate"), QStringLiteral("records"), QStringLiteral("records"), true),
-        std::make_tuple(QStringLiteral("pipeline/export"), QStringLiteral("records"), QStringLiteral("output"), false)};
+        std::make_tuple(QStringLiteral("pipeline/ingest"), QStringLiteral("input"), QStringLiteral("records-out"), false),
+        std::make_tuple(QStringLiteral("pipeline/transform"), QStringLiteral("records-in"), QStringLiteral("records-out"), false),
+        std::make_tuple(QStringLiteral("pipeline/validate"), QStringLiteral("records-in"), QStringLiteral("records-out"), true),
+        std::make_tuple(QStringLiteral("pipeline/export"), QStringLiteral("records-in"), QStringLiteral("output"), false)};
     for (const auto &entry : entries)
     {
         const QString type = std::get<0>(entry);

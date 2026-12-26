@@ -354,6 +354,49 @@ private slots:
         QVERIFY(result.diagnostics.first().contains(QStringLiteral("cycle.a@1.0.0 -> cycle.b@1.0.0 -> cycle.a@1.0.0")));
     }
 
+    void publishedPipelinePackageCanBeInsertedIntoParentGraph()
+    {
+        ComponentMapEditorFacade facade;
+        CustomizeComponentTypeProvider types;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&types, &error), qPrintable(error));
+        const QString ingest = facade.createComponent(QStringLiteral("pipeline/ingest"), 0, 0);
+        const QString transform = facade.createComponent(QStringLiteral("pipeline/transform"), 160, 0);
+        const QString validate = facade.createComponent(QStringLiteral("pipeline/validate"), 320, 0);
+        const QString output = facade.createComponent(QStringLiteral("pipeline/export"), 480, 0);
+        QVERIFY(!ingest.isEmpty() && !transform.isEmpty() && !validate.isEmpty() && !output.isEmpty());
+        QVERIFY(!facade.connectPorts(ingest, transform).isEmpty());
+        QVERIFY(!facade.connectPorts(transform, validate).isEmpty());
+        QVERIFY(!facade.connectPorts(validate, output).isEmpty());
+        const QVariantList mappings{
+            QVariantMap{{QStringLiteral("publicId"), QStringLiteral("records-in")},
+                        {QStringLiteral("internalInstanceId"), ingest},
+                        {QStringLiteral("internalObjectId"), QStringLiteral("records-out")},
+                        {QStringLiteral("messageType"), QStringLiteral("cme.pipeline.v1.RecordBatch")},
+                        {QStringLiteral("direction"), static_cast<int>(cme::runtime::v1::PORT_DIRECTION_OUTPUT)}},
+            QVariantMap{{QStringLiteral("publicId"), QStringLiteral("records-out")},
+                        {QStringLiteral("internalInstanceId"), output},
+                        {QStringLiteral("internalObjectId"), QStringLiteral("records-in")},
+                        {QStringLiteral("messageType"), QStringLiteral("cme.pipeline.v1.RecordBatch")},
+                        {QStringLiteral("direction"), static_cast<int>(cme::runtime::v1::PORT_DIRECTION_INPUT)}}};
+        const QByteArray bytes = facade.exportGraphComponentPackage(
+            QStringLiteral("sample.pipeline"), QStringLiteral("1.0.0"),
+            QStringLiteral("Included Records Pipeline"), mappings, &error);
+        QVERIFY2(!bytes.isEmpty(), qPrintable(error));
+
+        cme::runtime::GraphComponentPackageStore store;
+        QVERIFY2(store.importPackage(bytes, &error), qPrintable(error));
+        const QByteArray published = store.exportPackage(QStringLiteral("sample.pipeline"),
+                                                         QStringLiteral("1.0.0"), &error);
+        QVERIFY2(!published.isEmpty(), qPrintable(error));
+        QVERIFY2(facade.insertGraphComponentPackage(published, QStringLiteral("reuse-"), &error),
+                 qPrintable(error));
+        QCOMPARE(facade.graph()->componentCount(), 8);
+        QCOMPARE(facade.graph()->connectionCount(), 6);
+        QVERIFY(facade.graph()->componentById(QStringLiteral("reuse-") + ingest));
+        QVERIFY(facade.graph()->componentById(QStringLiteral("reuse-") + output));
+    }
+
     void facadeSnapshotIsIndependentAndPackageImportRoundTrips()
     {
         ComponentMapEditorFacade facade;

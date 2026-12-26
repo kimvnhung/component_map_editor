@@ -62,6 +62,24 @@ void TypeRegistry::rebuildFromRegistry(const ExtensionContractRegistry &registry
     }
 }
 
+void TypeRegistry::overlayFromRuntimeCatalog(const QVariantList &descriptors)
+{
+    const QStringList previousIds = m_orderedTypeIds;
+    for (const QVariant &value : descriptors) {
+        const QVariantMap descriptor = value.toMap();
+        const QString identity = descriptor.value(QStringLiteral("identity")).toString();
+        if (identity.isEmpty())
+            continue;
+        if (!m_descriptors.contains(identity))
+            m_orderedTypeIds.append(identity);
+        m_descriptors.insert(identity, descriptor);
+        m_defaults.insert(identity, descriptor.value(QStringLiteral("defaultProperties")).toMap());
+    }
+    m_hasRuntimeCatalog = true;
+    if (previousIds != m_orderedTypeIds)
+        emit componentTypesChanged();
+}
+
 void TypeRegistry::replaceFromRuntimeCatalog(const QVariantList &descriptors)
 {
     const QStringList previousIds = m_orderedTypeIds;

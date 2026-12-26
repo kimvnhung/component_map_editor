@@ -27,7 +27,7 @@ ApplicationWindow {
     property DynamicOptionsRegistry dynamicOptionsRegistry: editorFacade.dynamicOptionsRegistry
     property bool coreConnected: editorManager ? editorManager.runtimeConnected : false
     property string corePipelineSummary: ""
-    property var coreRecordSummary: ({})
+    property var coreRecordSummary: ({ valid: [], rejected: [] })
     property string packageStatus: ""
 
     function loadSamplePipeline() {
@@ -39,39 +39,52 @@ ApplicationWindow {
         var ingest = editorFacade.controller.createComponentWithId("sample-ingest", "pipeline/ingest", 40, 120);
         var transform = editorFacade.controller.createComponentWithId("sample-transform", "pipeline/transform", 250, 120);
         var validate = editorFacade.controller.createComponentWithId("sample-validate", "pipeline/validate", 460, 120);
-        var output = editorFacade.controller.createComponentWithId("sample-export", "pipeline/export", 670, 120);
-        if (!ingest || !transform || !validate || !output)
+        var output = editorFacade.controller.createComponentWithId("sample-export", "pipeline/export", 670, 70);
+        var rejectedOutput = editorFacade.controller.createComponentWithId("sample-reject-export", "pipeline/export", 670, 190);
+        if (!ingest || !transform || !validate || !output || !rejectedOutput)
             return restoreSamplePipeline(snapshot, identity, "Could not create sample pipeline components");
         var c1 = editorFacade.connectPorts(ingest, transform);
         var c2 = editorFacade.connectPorts(transform, validate);
         var c3 = editorFacade.connectPorts(validate, output);
-        if (!c1 || !c2 || !c3)
+        var c4 = editorFacade.connectPorts(validate, rejectedOutput);
+        if (!c1 || !c2 || !c3 || !c4)
             return restoreSamplePipeline(snapshot, identity,
                                          "Could not connect sample pipeline: " + editorFacade.controller.lastConnectionRejectionReason());
+        if (!editorFacade.setConnectionOutputKey(c1, "records")
+                || !editorFacade.setConnectionOutputKey(c2, "records")
+                || !editorFacade.setConnectionOutputKey(c3, "records")
+                || !editorFacade.setConnectionOutputKey(c4, "rejects"))
+            return restoreSamplePipeline(snapshot, identity, "Could not configure sample output routing");
         statusLabel.text = "Sample pipeline loaded; editor validation is advisory until Core accepts it";
         statusLabel.color = "#2e7d32";
     }
 
     function restoreSamplePipeline(snapshot, identity, reason) {
-        exporter.importFromJson(graph, snapshot);
-        editorFacade.setGraphIdentity(identity);
-        statusLabel.text = "✗ " + reason + "; previous graph restored";
+        var restored = exporter.importFromJson(graph, snapshot) && editorFacade.setGraphIdentity(identity);
+        statusLabel.text = restored
+                ? "✗ " + reason + "; previous graph restored"
+                : "✗ " + reason + "; rollback failed, current graph may be incomplete";
         statusLabel.color = "#c62828";
     }
 
     function refreshCorePipelineSummary() {
+        coreRecordSummary = ({ valid: [], rejected: [] });
         if (!window.coreConnected) {
             corePipelineSummary = "Core disconnected; no authoritative pipeline result";
-            coreRecordSummary = ({});
             return;
         }
-        coreRecordSummary = editorManager.runtimePipelineRecordSummary("sample-export", "sample-reject-export");
+        var summary = editorManager.runtimePipelineRecordSummary("sample-export", "sample-reject-export");
         if (editorManager.runtimeLastError.length > 0) {
             corePipelineSummary = "Core observation failed: " + editorManager.runtimeLastError;
             return;
         }
-        corePipelineSummary = "Core produced " + coreRecordSummary.valid.length + " valid and "
-                + coreRecordSummary.rejected.length + " rejected records: " + JSON.stringify(coreRecordSummary);
+        if (!summary || !Array.isArray(summary.valid) || !Array.isArray(summary.rejected)) {
+            corePipelineSummary = "Core observation failed: record summary is unavailable or malformed";
+            return;
+        }
+        coreRecordSummary = summary;
+        corePipelineSummary = "Core accepted " + summary.valid.length + " record(s) and rejected "
+                + summary.rejected.length + " record(s). Editor validation is separate.";
     }
 
     Connections {
@@ -162,18 +175,33 @@ ApplicationWindow {
                     if (!window.coreConnected) {
                         statusLabel.text = "✗ Core disconnected: runtime execution is unavailable";
                         statusLabel.color = "#c62828";
-                    } else if (!editorManager.deployAndActivate(graph, graphVersionField.text)) {
-                        statusLabel.text = "✗ Runtime deploy failed: " + editorManager.runtimeLastError;
-                        statusLabel.color = "#c62828";
                     } else {
+                        var fixture;
+                        try {
+                            fixture = JSON.parse(sampleRecordsJson);
+                        } catch (error) {
+                            statusLabel.text = "✗ Included sample records are invalid JSON: " + error;
+                            statusLabel.color = "#c62828";
+                            return;
+                        }
+                        if (!fixture || !Array.isArray(fixture.records)) {
+                            statusLabel.text = "✗ Included sample records must contain a records array";
+                            statusLabel.color = "#c62828";
+                            return;
+                        }
+                        if (!editorManager.deployAndActivate(graph, graphVersionField.text)) {
+                            statusLabel.text = "✗ Runtime deploy failed: " + editorManager.runtimeLastError;
+                            statusLabel.color = "#c62828";
+                            return;
+                        }
                         statusLabel.text = "✓ Graph deployed and activated by Core; publishing included sample records";
                         statusLabel.color = "#2e7d32";
-                        var fixture = JSON.parse(sampleRecordsJson);
                         if (!editorManager.startRuntime()) {
                             statusLabel.text = "✗ Core failed to start: " + editorManager.runtimeLastError;
                             statusLabel.color = "#c62828";
                         } else if (!editorManager.publishPipelineRecords("sample-ingest", JSON.stringify(fixture.records))) {
-                            statusLabel.text = "✗ Sample records rejected: " + editorManager.runtimeLastError;
+                            statusLabel.text = "✗ Sample records were not accepted by the running Core: "
+                                    + editorManager.runtimeLastError + "; runtime may remain active";
                             statusLabel.color = "#c62828";
                         } else {
                             window.refreshCorePipelineSummary();
@@ -220,6 +248,9 @@ ApplicationWindow {
                 text: "Reload Component Types"
                 onClicked: {
                     editorManager.reloadComponentTypes();
+                    window.componentTypeRegistry = editorManager.componentTypeRegistry;
+                    window.propertySchemaRegistry = editorManager.propertySchemaRegistry;
+                    window.dynamicOptionsRegistry = editorManager.dynamicOptionsRegistry;
                 }
             }
 
@@ -311,20 +342,50 @@ ApplicationWindow {
                 text: "Package Status"
                 onClicked: {
                     var changes = editorManager.takePackageLatestChanges();
-                    statusLabel.text = changes.length > 0
+                    packageStatus = changes.length > 0
                             ? "New package versions published: " + changes.join("; ")
                             : (editorManager.runtimeLastError.length > 0
                                ? editorManager.runtimeLastError
                                : "No package version changes pending");
+                    statusLabel.text = packageStatus;
                     statusLabel.color = changes.length > 0 ? "#ef6c00" : "#555";
+                }
+            }
+            TextField {
+                id: packageIdentityField
+                Layout.preferredWidth: 120
+                text: "sample.pipeline"
+                placeholderText: "Package identity"
+            }
+            TextField {
+                id: packageVersionField
+                Layout.preferredWidth: 72
+                text: "latest"
+                placeholderText: "Version/latest"
+            }
+            ToolButton {
+                text: "Resolve Package"
+                onClicked: {
+                    var resolved = editorManager.resolveGraphComponentPackages(
+                                packageIdentityField.text, packageVersionField.text);
+                    if (editorManager.runtimeLastError.length > 0 || resolved.length === 0) {
+                        packageStatus = "✗ Package resolution failed: " + editorManager.runtimeLastError;
+                        statusLabel.color = "#c62828";
+                    } else {
+                        packageStatus = "Resolved " + resolved.map(function(item) {
+                            return item.identity + "@" + item.version;
+                        }).join(", ");
+                        statusLabel.color = "#2e7d32";
+                    }
+                    statusLabel.text = packageStatus;
                 }
             }
             ToolButton {
                 text: "Publish Sample Package"
                 onClicked: {
                     var mappings = [
-                        { publicId: "records-in", internalInstanceId: "sample-ingest", internalObjectId: "input", messageType: "cme.pipeline.v1.RecordBatch", direction: 1 },
-                        { publicId: "records-out", internalInstanceId: "sample-export", internalObjectId: "output", messageType: "cme.pipeline.v1.RecordBatch", direction: 2 }
+                        { publicId: "records-in", internalInstanceId: "sample-ingest", internalObjectId: "records-out", messageType: "cme.pipeline.v1.RecordBatch", direction: 2 },
+                        { publicId: "records-out", internalInstanceId: "sample-export", internalObjectId: "records-in", messageType: "cme.pipeline.v1.RecordBatch", direction: 1 }
                     ];
                     var bytes = editorFacade.exportGraphComponentPackage("sample.pipeline", "1.0.0", "Included Records Pipeline", mappings);
                     if (!bytes || !editorManager.publishGraphComponentPackage(bytes)) {
@@ -338,25 +399,33 @@ ApplicationWindow {
                 }
             }
             ToolButton {
-                text: "Reuse Package"
+                text: "Reuse Published Package"
                 onClicked: {
-                    var exported = editorFacade.exportGraphComponentPackage("sample.pipeline", "1.0.0", "Included Records Pipeline", []);
-                    if (!exported || !editorManager.publishGraphComponentPackage(exported)) {
-                        statusLabel.text = "✗ Package snapshot failed: " + editorManager.runtimeLastError;
-                        statusLabel.color = "#c62828";
-                        return;
-                    }
                     var bytes = editorManager.exportGraphComponentPackageForVersion("sample.pipeline", "1.0.0");
-                    if (!bytes || !editorFacade.insertGraphComponentPackage(bytes, "reuse-")) {
-                        statusLabel.text = "✗ Package reuse failed: " + editorManager.runtimeLastError;
+                    if (!bytes) {
+                        statusLabel.text = "✗ Package export failed: " + editorManager.runtimeLastError;
+                        statusLabel.color = "#c62828";
+                    } else if (!editorFacade.insertGraphComponentPackage(bytes, "reuse-")) {
+                        statusLabel.text = "✗ Package insertion failed: graph conflict or invariant rejection";
                         statusLabel.color = "#c62828";
                     } else {
-                        packageStatus = "Inserted reusable subgraph with reuse- instance prefix";
+                        packageStatus = "Imported published sample.pipeline@1.0.0 into current graph";
                         statusLabel.text = packageStatus;
                         statusLabel.color = "#2e7d32";
                     }
                 }
             }
+        }
+        Label {
+            id: packageStatusLabel
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: 8
+            visible: window.packageStatus.length > 0
+            text: window.packageStatus
+            color: window.packageStatus.startsWith("✗") ? "#c62828" : "#555"
+            wrapMode: Text.Wrap
+            width: 250
         }
     }
 
@@ -370,7 +439,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             graph: window.graph
             canvas: canvas
-            componentTypeRegistry: editorManager.componentTypeRegistry
+            componentTypeRegistry: window.componentTypeRegistry
         }
 
         // Thin separator
@@ -385,7 +454,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             graph: window.graph
-            componentTypeRegistry: editorManager.componentTypeRegistry
+            componentTypeRegistry: window.componentTypeRegistry
         }
 
         // Thin separator
@@ -431,8 +500,8 @@ ApplicationWindow {
                         graph: window.graph
                         item: canvas ? (canvas.selectedConnection !== null ? canvas.selectedConnection : canvas.selectedComponent) : null
                         undoStack: canvas ? canvas.undoStack : null
-                        propertySchemaRegistry: editorManager.propertySchemaRegistry
-                        dynamicOptionsRegistry: editorManager.dynamicOptionsRegistry
+                        propertySchemaRegistry: window.propertySchemaRegistry
+                        dynamicOptionsRegistry: window.dynamicOptionsRegistry
                     }
 
                     ColumnLayout {
@@ -445,6 +514,21 @@ ApplicationWindow {
                             text: window.corePipelineSummary
                             wrapMode: Text.Wrap
                             color: window.coreConnected ? "#34495e" : "#c62828"
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            visible: window.coreRecordSummary.valid.length > 0
+                            text: "Core valid records: " + JSON.stringify(window.coreRecordSummary.valid)
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            visible: window.coreRecordSummary.rejected.length > 0
+                            text: "Core rejected records: " + JSON.stringify(window.coreRecordSummary.rejected)
+                            wrapMode: Text.Wrap
+                            color: "#c62828"
                         }
                         ExecutionPanel {
                             id: executionPanel

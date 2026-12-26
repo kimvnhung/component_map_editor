@@ -113,6 +113,8 @@ private:
     struct Actor
     {
         QString componentType;
+        QString qualifiedPath;
+        QHash<QString, QString> properties;
         Mailbox mailbox;
         std::shared_ptr<RuntimeHandler> handler;
         ActorStatus status = ActorStatus::Stopped;
