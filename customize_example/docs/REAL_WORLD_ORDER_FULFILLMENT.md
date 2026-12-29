@@ -44,4 +44,4 @@ ctest --test-dir build/Desktop_Qt_6_9_1_Debug --output-on-failure \
   -R 'tst_OrderFulfillmentRuntime|tst_CustomizeExampleAuthoring'
 ```
 
-The focused runtime test verifies the available-order path, invalid-order diagnostics, inventory exception routing and recovery, successful delivery retry, and terminal retry-limit behavior. The full configured CTest suite also passes. Rendered UI walkthrough coverage and complete graph persistence/invalid-loop execution coverage remain follow-up work.
+The focused runtime test verifies the available-order path, invalid-order diagnostics, inventory exception routing and recovery, successful delivery retry, duplicate retry protection, delivered/terminal resubmission rejection, and terminal retry-limit behavior. The editor test verifies the QML source contract and public facade path. Graph JSON save/reopen is authoring persistence only; it is not portable package export. Runtime state after interruption remains pending and requires explicit operator resubmission. The deterministic fixture does not claim live inventory or carrier integration.

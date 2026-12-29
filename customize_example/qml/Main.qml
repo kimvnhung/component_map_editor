@@ -29,6 +29,9 @@ ApplicationWindow {
     property var coreRecordSummary: ({ valid: [], rejected: [] })
     property string orderStatus: ""
     property string packageStatus: ""
+    property string orderFixtureStatus: ""
+    property var orderSummary: ({ delivered: 0, exceptions: 0, pending: 0, terminal: 0 })
+    property string orderDiagnostics: ""
 
     function loadOrderWorkflow() {
         var snapshot = exporter.exportToJson(graph);
@@ -94,6 +97,24 @@ ApplicationWindow {
                 ? "✗ " + reason + "; previous graph restored"
                 : "✗ " + reason + "; rollback failed, current graph may be incomplete";
         statusLabel.color = "#c62828";
+    }
+
+    function updateOrderSummary(orders) {
+        var summary = ({ delivered: 0, exceptions: 0, pending: 0, terminal: 0 });
+        for (var i = 0; i < orders.length; ++i) {
+            var status = orders[i].status || "";
+            if (status === "delivered") summary.delivered++;
+            else if (status === "delivery_failed_terminal") summary.terminal++;
+            else if (status.indexOf("exception") >= 0) summary.exceptions++;
+            else summary.pending++;
+        }
+        orderSummary = summary;
+    }
+
+    function setOrderDiagnostic(message) {
+        orderDiagnostics = message;
+        statusLabel.text = message;
+        statusLabel.color = message.indexOf("ORDER_LOOP_INVALID") >= 0 ? "#c62828" : "#555";
     }
 
     function refreshCorePipelineSummary() {
@@ -197,6 +218,13 @@ ApplicationWindow {
             ToolButton {
                 text: "Validate"
                 onClicked: {
+                    if (graph.title === "Closed-Loop Order Fulfillment") {
+                        var orderErrors = editorFacade.validationErrors();
+                        if (orderErrors.length > 0) {
+                            setOrderDiagnostic("ORDER_LOOP_INVALID: " + orderErrors.join(" | "));
+                            return;
+                        }
+                    }
                     var errs = editorFacade.validationErrors();
                     if (errs.length === 0) {
                         statusLabel.text = "✓ Editor validation passed (Core acceptance still required)";
@@ -382,6 +410,13 @@ ApplicationWindow {
                     text: "Ready"
                     color: "#555"
                     rightPadding: 4
+                }
+                ToolButton {
+                    text: "Order Summary"
+                    visible: graph.title === "Closed-Loop Order Fulfillment"
+                    onClicked: window.setOrderDiagnostic("Core-owned order observations: delivered="
+                                                        + orderSummary.delivered + ", exceptions=" + orderSummary.exceptions
+                                                        + ", pending=" + orderSummary.pending + ", terminal=" + orderSummary.terminal)
                 }
                 ToolButton {
                     text: "Core Summary"

@@ -32,7 +32,7 @@ The order payload is a versioned message contract owned by the Core runtime boun
 - latest exception reason;
 - transition/exception history.
 
-The payload must reject an unsupported schema version with a structured runtime failure. The implementation may choose the concrete protobuf message names and file organization during tasks, but it must not reuse an unrelated record payload in a way that loses order semantics.
+The supported payload schema version is `1`. The payload must reject an unsupported batch or order schema version with `ORDER_PAYLOAD_INVALID` and a structured runtime failure. Required order fields are a stable non-empty `order_id`, a non-empty item list, product identity, positive quantity, complete destination, and per-item reservation results that never exceed requested quantity. Valid transitions are `received → validated → inventory_reserved → packed → shipped → delivered`, `validated → inventory_exception → validated`, and `shipped → delivery_exception → shipped`; terminal delivery failure closes the order. The implementation may choose the concrete protobuf message names and file organization during tasks, but it must not reuse an unrelated record payload in a way that loses order semantics.
 
 ## 3. Runtime behavior
 

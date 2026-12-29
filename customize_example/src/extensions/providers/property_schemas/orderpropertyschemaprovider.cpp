@@ -46,9 +46,6 @@ QVariantList OrderPropertySchemaProvider::propertySchema(const QString &targetId
             .type(SchemaFieldType::String).title(QStringLiteral("Corrected delivery instruction"))
             .defaultValue(QStringLiteral("Call on arrival"))
             .textField().section(SchemaFieldSection::General).order(1).build();
-        *target->add_entries() = Field(QStringLiteral("retryLimit"))
-            .type(SchemaFieldType::Number).title(QStringLiteral("Delivery retry limit"))
-            .defaultValue(2).spinBox(0, 10).section(SchemaFieldSection::General).order(2).build();
     } else if (targetId == QStringLiteral("component/order/inventory-recovery")) {
         *target->add_entries() = Field(QStringLiteral("stockCorrection"))
             .type(SchemaFieldType::Boolean).title(QStringLiteral("Apply stock correction"))

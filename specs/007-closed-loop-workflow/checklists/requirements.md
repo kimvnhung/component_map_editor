@@ -32,9 +32,10 @@
 ## Validation Notes
 
 - Validation iteration 1: All checklist items pass.
-- The specification now uses order fulfillment as the concrete real-world scenario: order intake, inventory checking, packing, shipment, delivery, inventory recovery, and delivery retry.
-- The specification references only established public editor/runtime boundaries and example integration behavior; it does not prescribe implementation technologies or internal code structure.
-- The retry limit is required as a documented behavior while leaving its exact demonstration value to planning/design.
+- Updated the requirements to conform to constitution v2.3.0: domain-specific workflow definitions, handlers, schemas, fixtures, and providers remain owned by the integrating application/example layer.
+- Added explicit generic registration and runtime-resolution requirements, including rejection of duplicate/incomplete definitions and unresolved contracts.
+- Added the editor/runtime authority boundary, application/library compatibility boundary, and preservation of unresolved architecture decisions.
+- The specification remains focused on the concrete order-fulfillment example and does not prescribe implementation technologies or internal code structure.
 
 ## Notes
 

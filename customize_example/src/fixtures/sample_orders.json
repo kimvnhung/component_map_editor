@@ -56,7 +56,63 @@
       "items": [
         { "productId": "SKU-NOTEBOOK-004", "quantity": 1, "available": true }
       ],
-      "deliveryOutcome": "failed-always"
+      "deliveryOutcome": "successful-retry"
+    },
+    {
+      "orderId": "O-1005",
+      "destination": {
+        "recipient": "Dorothy Vaughan",
+        "street": "5 Review Lane",
+        "city": "Washington",
+        "postalCode": "20002",
+        "deliveryInstruction": "Unknown address"
+      },
+      "items": [
+        { "productId": "SKU-MONITOR-005", "quantity": 1, "available": true }
+      ],
+      "deliveryOutcome": "repeated-failure"
+    },
+    {
+      "orderId": "O-1006",
+      "destination": {
+        "recipient": "Edsger Dijkstra",
+        "street": "6 Algorithm Road",
+        "city": "Austin",
+        "postalCode": "73301",
+        "deliveryInstruction": "Leave with reception"
+      },
+      "items": [
+        { "productId": "SKU-ROUTER-006", "quantity": 1, "available": true }
+      ],
+      "deliveryOutcome": "delivered-resubmission"
+    },
+    {
+      "orderId": "O-1007",
+      "destination": {
+        "recipient": "Mary Jackson",
+        "street": "7 Flight Street",
+        "city": "Hampton",
+        "postalCode": "23666",
+        "deliveryInstruction": "Unknown address"
+      },
+      "items": [
+        { "productId": "SKU-SENSOR-007", "quantity": 1, "available": true }
+      ],
+      "deliveryOutcome": "terminal-failure"
+    },
+    {
+      "orderId": "O-1008",
+      "destination": {
+        "recipient": "Katherine Bouman",
+        "street": "8 Imaging Way",
+        "city": "Cambridge",
+        "postalCode": "02138",
+        "deliveryInstruction": "Leave with reception"
+      },
+      "items": [
+        { "productId": "SKU-CAMERA-008", "quantity": 1, "available": true }
+      ],
+      "deliveryOutcome": "interrupted-run"
     }
   ]
 }

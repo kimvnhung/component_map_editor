@@ -32,6 +32,8 @@ ctest --test-dir build/closed-loop-order --output-on-failure \
   -R 'tst_CustomizeExampleAuthoring|tst_OrderFulfillment|tst_Runtime.*'
 ```
 
+The focused checks must cover the deterministic fixture cases for available, unavailable, inventory recovery, first-delivery failure, successful retry, repeated failure, delivered resubmission, terminal failure, and interrupted pending state.
+
 The focused checks must cover:
 
 1. A fully available order reaches `delivered` through intake, inventory reservation, packing, shipment, and delivery.
@@ -61,6 +63,17 @@ The focused checks must cover:
 11. Repeat failed delivery until the documented retry limit. Expected result: terminal delivery failure is visible and no further retry is accepted.
 12. Save and reopen the graph. Expected result: stage properties, geometry, forward connections, and both loops are preserved.
 13. Remove one loop connection and attempt execution. Expected result: actionable `ORDER_LOOP_INVALID` diagnostic and no runtime success claim.
+
+## Verification record
+
+Validated on 2026-12-29 using the existing Conan-backed configuration in `build/workflow-boundary-example`:
+
+```bash
+cmake --build build/workflow-boundary-example --target customize_example_runtime customize_example_app tst_CustomizeExampleAuthoring tst_OrderFulfillmentRuntime -j2
+ctest --test-dir build/workflow-boundary-example --output-on-failure
+```
+
+Result: 44/44 configured tests passed, including the order runtime, authoring, QML cutover, persistence, route, and generic boundary tests. `git diff --check` also passed. A fresh configure using only the system CMake package lookup was not available because this environment lacks `protobufConfig.cmake`; the existing Conan-backed build was used instead.
 
 ## Boundary reminders
 

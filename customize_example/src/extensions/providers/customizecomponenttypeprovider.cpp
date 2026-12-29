@@ -181,6 +181,25 @@ namespace
         addPipelineType(CustomizeComponentTypeProvider::TypePipelineTransform, QStringLiteral("Transform Records"), QStringLiteral("#7b1fa2"));
         addPipelineType(CustomizeComponentTypeProvider::TypePipelineValidate, QStringLiteral("Validate Records"), QStringLiteral("#ef6c00"));
         addPipelineType(CustomizeComponentTypeProvider::TypePipelineExport, QStringLiteral("Export Records"), QStringLiteral("#388e3c"));
+        const auto addOrderType = [&bundle](const char *id, const QString &title, const QString &color) {
+            auto *type = bundle.add_component_types();
+            type->set_id(id);
+            type->set_title(title.toStdString());
+            type->set_category("order");
+            type->set_default_width(210.0);
+            type->set_default_height(108.0);
+            type->set_default_color(color.toStdString());
+            type->set_allow_incoming(true);
+            type->set_allow_outgoing(true);
+        };
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderIntake, QStringLiteral("Order Intake"), QStringLiteral("#1565c0"));
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderInventoryCheck, QStringLiteral("Inventory Check"), QStringLiteral("#00897b"));
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderPacking, QStringLiteral("Order Packing"), QStringLiteral("#6d4c41"));
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderShipment, QStringLiteral("Order Shipment"), QStringLiteral("#5e35b1"));
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderDelivery, QStringLiteral("Order Delivery"), QStringLiteral("#2e7d32"));
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderInventoryRecovery, QStringLiteral("Inventory Recovery"), QStringLiteral("#f57c00"));
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderDeliveryRetry, QStringLiteral("Delivery Retry"), QStringLiteral("#ef6c00"));
+        addOrderType(CustomizeComponentTypeProvider::TypeOrderExport, QStringLiteral("Order Export"), QStringLiteral("#388e3c"));
         *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
             QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineIngest),
             QVariantMap{{QStringLiteral("datasetId"), QStringLiteral("included-records-v1")}});
@@ -193,6 +212,12 @@ namespace
                         {QStringLiteral("rejectInactiveRecords"), true}});
         *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
             QString::fromLatin1(CustomizeComponentTypeProvider::TypePipelineExport), {});
+        *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
+            QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderIntake), QVariantMap{{QStringLiteral("datasetId"), QStringLiteral("order-fulfillment-v1")} });
+        *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
+            QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderInventoryRecovery), QVariantMap{{QStringLiteral("stockCorrection"), true}});
+        *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
+            QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderDeliveryRetry), QVariantMap{{QStringLiteral("correctedInstruction"), QStringLiteral("Call on arrival")}});
 
         *bundle.add_defaults() = cme::runtime::templates::makeComponentTypeDefaultsTemplate(
                                      QString::fromLatin1(CustomizeComponentTypeProvider::TypeStart),
@@ -281,10 +306,10 @@ QStringList CustomizeComponentTypeProvider::componentTypeIds() const
     QStringList ids = cme::runtime::templates::ComponentTypeTemplateAdapter::componentTypeIds(templateBundle());
     ids.append({QString::fromLatin1(TypePipelineIngest), QString::fromLatin1(TypePipelineTransform),
                 QString::fromLatin1(TypePipelineValidate), QString::fromLatin1(TypePipelineExport),
-                QString::fromLatin1(TypeOrderIntake), QString::fromLatin1(TypeOrderInventoryCheck),
-                QString::fromLatin1(TypeOrderPacking), QString::fromLatin1(TypeOrderShipment),
-                QString::fromLatin1(TypeOrderDelivery), QString::fromLatin1(TypeOrderInventoryRecovery),
-                QString::fromLatin1(TypeOrderDeliveryRetry), QString::fromLatin1(TypeOrderExport)});
+                QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderIntake), QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderInventoryCheck),
+                QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderPacking), QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderShipment),
+                QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderDelivery), QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderInventoryRecovery),
+                QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderDeliveryRetry), QString::fromLatin1(CustomizeComponentTypeProvider::TypeOrderExport)});
     return ids;
 }
 

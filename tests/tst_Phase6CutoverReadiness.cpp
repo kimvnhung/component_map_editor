@@ -27,6 +27,7 @@ private slots:
     void exampleQmlUsesPublishedClearOperation();
     void exampleQmlAuthoringUsesPublishedOperations();
     void editorBuildSourcesExcludeExecutionStack();
+    void orderWorkflowQmlContractIsVisible();
 };
 
 void tst_Phase6CutoverReadiness::managerDoesNotExposeSandbox()
@@ -157,6 +158,16 @@ void tst_Phase6CutoverReadiness::exampleQmlAuthoringUsesPublishedOperations()
                  && !mainQml.contains(QStringLiteral("graph.removeComponent"))
                  && !mainQml.contains(QStringLiteral("graph.removeConnection")),
              "Example QML must not invoke direct graph mutation APIs");
+}
+
+void tst_Phase6CutoverReadiness::orderWorkflowQmlContractIsVisible()
+{
+    const QString mainQml = readTextFile(QStringLiteral("customize_example/qml/Main.qml"));
+    QVERIFY(mainQml.contains(QStringLiteral("loadOrderWorkflow")));
+    QVERIFY(mainQml.contains(QStringLiteral("order/inventory-recovery")));
+    QVERIFY(mainQml.contains(QStringLiteral("order/delivery-retry")));
+    QVERIFY(mainQml.contains(QStringLiteral("ORDER_LOOP_INVALID")));
+    QVERIFY(mainQml.contains(QStringLiteral("Core-owned order observations")));
 }
 
 void tst_Phase6CutoverReadiness::editorBuildSourcesExcludeExecutionStack()

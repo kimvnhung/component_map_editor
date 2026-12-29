@@ -94,6 +94,8 @@ add_test(
 qt_add_executable(tst_OrderFulfillmentRuntime
     tst_OrderFulfillmentRuntime.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/src/OrderFulfillmentExtension.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/src/OrderFulfillmentState.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/src/OrderFulfillmentPayload.cpp
 )
 target_link_libraries(tst_OrderFulfillmentRuntime PRIVATE Qt6::Test cme_runtime_core cme_example_proto)
 target_include_directories(tst_OrderFulfillmentRuntime PRIVATE

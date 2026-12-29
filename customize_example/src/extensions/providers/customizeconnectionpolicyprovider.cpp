@@ -53,6 +53,25 @@ std::optional<cme::runtime::templates::ConnectionPolicyDecision> customizePolicy
     Q_UNUSED(sourceOutgoingCount);
     Q_UNUSED(baseDecision);
 
+    if (sourceTypeId.startsWith(QStringLiteral("order/"))
+        && targetTypeId.startsWith(QStringLiteral("order/"))) {
+        const bool allowed =
+            (sourceTypeId == QStringLiteral("order/intake") && targetTypeId == QStringLiteral("order/inventory-check"))
+            || (sourceTypeId == QStringLiteral("order/inventory-check")
+                && (targetTypeId == QStringLiteral("order/packing") || targetTypeId == QStringLiteral("order/inventory-recovery")))
+            || (sourceTypeId == QStringLiteral("order/inventory-recovery") && targetTypeId == QStringLiteral("order/inventory-check"))
+            || (sourceTypeId == QStringLiteral("order/packing") && targetTypeId == QStringLiteral("order/shipment"))
+            || (sourceTypeId == QStringLiteral("order/shipment") && targetTypeId == QStringLiteral("order/delivery"))
+            || (sourceTypeId == QStringLiteral("order/delivery")
+                && (targetTypeId == QStringLiteral("order/export") || targetTypeId == QStringLiteral("order/delivery-retry")))
+            || (sourceTypeId == QStringLiteral("order/delivery-retry") && targetTypeId == QStringLiteral("order/shipment"));
+        if (!allowed)
+            return cme::runtime::templates::ConnectionPolicyDecision{
+                false, QStringLiteral("Incompatible order route: %1 → %2").arg(sourceTypeId, targetTypeId)};
+        return cme::runtime::templates::ConnectionPolicyDecision{
+            true, QString()};
+    }
+
     return std::nullopt;
 }
 

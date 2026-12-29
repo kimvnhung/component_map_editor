@@ -1,6 +1,8 @@
 #include "component_map_runtime/OrderFulfillmentExtension.h"
 
 #include "order_fulfillment.pb.h"
+#include "component_map_runtime/OrderFulfillmentState.h"
+#include "component_map_runtime/OrderFulfillmentPayload.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -20,6 +22,12 @@ constexpr auto kDeliveredKey = "delivered";
 constexpr auto kFixtureDataset = "order-fulfillment-v1";
 constexpr auto kRetryLimit = 2;
 
+void setFailure(RuntimeContext &context, const QString &code, const QString &message,
+                const RuntimeEvent &event)
+{
+    context.setFailure({code, message, event.eventId, context.componentId()});
+}
+
 QString statusName(cme::order::v1::OrderStatus status)
 {
     return QString::fromStdString(cme::order::v1::OrderStatus_Name(status)).toLower();
@@ -27,9 +35,10 @@ QString statusName(cme::order::v1::OrderStatus status)
 
 bool decodeBatch(const RuntimeEvent &event, cme::order::v1::OrderBatch *batch)
 {
-    return event.messageType == QString::fromLatin1(kBatchType)
-        && batch->ParseFromArray(event.payload.constData(), event.payload.size())
-        && batch->schema_version() == 1;
+    if (event.messageType != QString::fromLatin1(kBatchType)
+        || !batch->ParseFromArray(event.payload.constData(), event.payload.size()))
+        return false;
+    return batch->schema_version() == order_payload::kSupportedSchemaVersion;
 }
 
 RuntimeEvent outputFor(const RuntimeEvent &input, const QString &key,
@@ -58,30 +67,6 @@ void appendTransition(cme::order::v1::CustomerOrder *order,
     order->set_status(next);
     if (!reason.isEmpty())
         order->set_last_error(reason.toStdString());
-}
-
-bool validOrder(const cme::order::v1::CustomerOrder &order, QString *reason)
-{
-    if (order.order_id().empty()) {
-        if (reason) *reason = QStringLiteral("order identity is required");
-        return false;
-    }
-    if (order.items_size() == 0) {
-        if (reason) *reason = QStringLiteral("at least one order item is required");
-        return false;
-    }
-    if (order.destination().recipient().empty() || order.destination().street().empty()
-        || order.destination().city().empty() || order.destination().postal_code().empty()) {
-        if (reason) *reason = QStringLiteral("delivery destination is incomplete");
-        return false;
-    }
-    for (const auto &item : order.items()) {
-        if (item.product_id().empty() || item.quantity() == 0) {
-            if (reason) *reason = QStringLiteral("each item needs a product identity and positive quantity");
-            return false;
-        }
-    }
-    return true;
 }
 
 class OrderHandler final : public RuntimeHandler
@@ -128,12 +113,16 @@ public:
                 return;
             }
             for (auto &order : *batch.mutable_orders()) {
-                order.set_schema_version(1);
                 QString reason;
-                if (!validOrder(order, &reason)) {
-                    order.set_status(cme::order::v1::INVALID);
-                    order.set_last_error(reason.toStdString());
-                    appendTransition(&order, cme::order::v1::INVALID, reason);
+                if (order.schema_version() != order_payload::kSupportedSchemaVersion) {
+                    setFailure(context, QStringLiteral("ORDER_INVALID"),
+                               QStringLiteral("Order %1 has an unsupported schema version")
+                                   .arg(QString::fromStdString(order.order_id())), event);
+                    return;
+                }
+                if (!order_state::validateOrder(order, &reason)) {
+                    appendTransition(&order, cme::order::v1::INVALID,
+                                     reason.isEmpty() ? QStringLiteral("ORDER_INVALID: invalid order") : reason);
                 } else {
                     order.set_status(cme::order::v1::RECEIVED);
                     appendTransition(&order, cme::order::v1::VALIDATED);
@@ -141,7 +130,9 @@ public:
             }
         } else if (m_type == QStringLiteral("order/inventory-check")) {
             for (auto &order : *batch.mutable_orders()) {
-                if (order.status() == cme::order::v1::INVALID)
+                if (order.status() == cme::order::v1::INVALID
+                    || order.status() == cme::order::v1::DELIVERED
+                    || order.status() == cme::order::v1::DELIVERY_FAILED_TERMINAL)
                     continue;
                 bool unavailable = false;
                 for (const auto &item : order.items()) {
@@ -149,14 +140,12 @@ public:
                         unavailable = true;
                 }
                 if (unavailable) {
+                    order_state::clearReservations(&order);
                     appendTransition(&order, cme::order::v1::INVENTORY_EXCEPTION,
                                      QStringLiteral("ORDER_INVENTORY_UNAVAILABLE: one or more requested items are unavailable"));
                     continue;
                 }
-                for (auto &item : *order.mutable_items()) {
-                    item.set_availability(cme::order::v1::RESERVED);
-                    item.set_reserved_quantity(item.quantity());
-                }
+                order_state::reserveAll(&order);
                 appendTransition(&order, cme::order::v1::INVENTORY_RESERVED);
             }
         } else if (m_type == QStringLiteral("order/inventory-recovery")) {
@@ -165,10 +154,9 @@ public:
                 for (auto &order : *batch.mutable_orders()) {
                     if (order.status() != cme::order::v1::INVENTORY_EXCEPTION)
                         continue;
-                    for (auto &item : *order.mutable_items()) {
+                    order_state::clearReservations(&order);
+                    for (auto &item : *order.mutable_items())
                         item.set_availability(cme::order::v1::AVAILABLE);
-                        item.set_reserved_quantity(0);
-                    }
                     appendTransition(&order, cme::order::v1::VALIDATED,
                                      QStringLiteral("inventory correction applied; rechecking stock"));
                 }
@@ -187,12 +175,16 @@ public:
                 if (order.status() != cme::order::v1::SHIPPED)
                     continue;
                 if (order.destination().delivery_instruction() == QStringLiteral("Unknown address")) {
-                    if (order.retry_count() >= kRetryLimit)
+                    if (order.retry_count() + 1 >= kRetryLimit) {
+                        order.set_retry_count(kRetryLimit);
                         appendTransition(&order, cme::order::v1::DELIVERY_FAILED_TERMINAL,
-                                         QStringLiteral("delivery retry limit reached"));
-                    else
+                                         QStringLiteral("ORDER_RETRY_LIMIT_REACHED: delivery retry limit reached"));
+                    }
+                    else {
+                        order.set_retry_count(order.retry_count() + 1);
                         appendTransition(&order, cme::order::v1::DELIVERY_EXCEPTION,
-                                         QStringLiteral("delivery address could not be confirmed"));
+                                         QStringLiteral("ORDER_DELIVERY_FAILED: delivery address could not be confirmed"));
+                    }
                 } else {
                     appendTransition(&order, cme::order::v1::DELIVERED);
                 }
@@ -201,18 +193,48 @@ public:
             const QString correctedInstruction = context.property(QStringLiteral("correctedInstruction"),
                                                                     QStringLiteral("Call on arrival"));
             for (auto &order : *batch.mutable_orders()) {
+                if (order.status() == cme::order::v1::DELIVERED) {
+                    setFailure(context, QStringLiteral("ORDER_ALREADY_DELIVERED"),
+                               QStringLiteral("Order %1 is already delivered").arg(QString::fromStdString(order.order_id())), event);
+                    return;
+                }
+                if (order.status() == cme::order::v1::SHIPPED) {
+                    setFailure(context, QStringLiteral("ORDER_DUPLICATE_RETRY"),
+                               QStringLiteral("A retry for order %1 is already active").arg(QString::fromStdString(order.order_id())), event);
+                    return;
+                }
+                if (order.status() == cme::order::v1::DELIVERY_FAILED_TERMINAL) {
+                    setFailure(context, QStringLiteral("ORDER_TERMINAL_FAILURE"),
+                               QStringLiteral("Order %1 is permanently closed after terminal delivery failure").arg(QString::fromStdString(order.order_id())), event);
+                    return;
+                }
                 if (order.status() != cme::order::v1::DELIVERY_EXCEPTION)
                     continue;
                 if (order.retry_count() >= kRetryLimit) {
                     appendTransition(&order, cme::order::v1::DELIVERY_FAILED_TERMINAL,
-                                     QStringLiteral("delivery retry limit reached"));
+                                     QStringLiteral("ORDER_RETRY_LIMIT_REACHED: delivery retry limit reached"));
                     continue;
                 }
-                order.set_retry_count(order.retry_count() + 1);
                 order.mutable_destination()->set_delivery_instruction(correctedInstruction.toStdString());
                 appendTransition(&order, cme::order::v1::SHIPPED,
                                  QStringLiteral("delivery instruction corrected; retrying shipment"));
             }
+        } else if (m_type == QStringLiteral("order/export")) {
+            cme::order::v1::OrderBatch delivered;
+            cme::order::v1::OrderBatch exceptions;
+            delivered.set_schema_version(1);
+            exceptions.set_schema_version(1);
+            for (const auto &order : batch.orders()) {
+                if (order.status() == cme::order::v1::DELIVERED)
+                    *delivered.add_orders() = order;
+                else
+                    *exceptions.add_orders() = order;
+            }
+            if (delivered.orders_size() > 0)
+                emitter.emitEvent(outputFor(event, QString::fromLatin1(kDeliveredKey), delivered));
+            if (exceptions.orders_size() > 0)
+                emitter.emitEvent(outputFor(event, QString::fromLatin1(kExceptionsKey), exceptions));
+            return;
         }
 
         std::string bytes;

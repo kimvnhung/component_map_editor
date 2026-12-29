@@ -11,6 +11,10 @@ set(EXAMPLE_RUNTIME_EXTENSION_SOURCES
     extensions/src/BuiltinFactoryExtension.cpp
     extensions/src/RecordPipelineExtension.cpp
     extensions/src/OrderFulfillmentExtension.cpp
+    extensions/include/component_map_runtime/OrderFulfillmentState.h
+    extensions/src/OrderFulfillmentState.cpp
+    extensions/include/component_map_runtime/OrderFulfillmentPayload.h
+    extensions/src/OrderFulfillmentPayload.cpp
 )
 
 if(CME_BUILD_RUNTIME)

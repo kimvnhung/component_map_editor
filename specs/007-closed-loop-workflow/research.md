@@ -22,7 +22,7 @@
 
 **Alternatives considered**: Executing the order state machine in QML was rejected because it blurs the Editor/Core boundary. Reusing `RecordBatch` for order items was rejected because it would hide required order semantics and make retry/exception behavior ambiguous.
 
-**Evidence**: `component_map_runtime/include/component_map_runtime/RuntimeHandlerRegistry.h`, `component_map_runtime/src/RecordPipelineExtension.cpp`, `proto/pipeline_record.proto`, `.specify/memory/constitution.md` Principle I and III.
+**Evidence**: `component_map_runtime/include/component_map_runtime/RuntimeHandlerRegistry.h`, `customize_example/runtime/extensions/src/RecordPipelineExtension.cpp`, `proto/pipeline_record.proto`, `.specify/memory/constitution.md` Principle I and III.
 
 ## Decision: Use deterministic fixtures to simulate inventory and delivery
 

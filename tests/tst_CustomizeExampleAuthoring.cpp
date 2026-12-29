@@ -493,6 +493,44 @@ private slots:
         QVERIFY(artifact.contains(QStringLiteral("components")));
         QVERIFY(artifact.contains(QStringLiteral("connections")));
     }
+    void orderWorkflowUsesPublicFacadeAndPersistsLoops()
+    {
+        ComponentMapEditorFacade facade;
+        CustomizeComponentTypeProvider types;
+        CustomizeConnectionPolicyProvider policies;
+        CustomizeValidationProvider validation;
+        CustomizePropertySchemaProvider schemas;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&types, &error), qPrintable(error));
+        QVERIFY2(facade.registerConnectionPolicy(&policies, &error), qPrintable(error));
+        QVERIFY2(facade.registerValidationProvider(&validation, &error), qPrintable(error));
+        QVERIFY2(facade.registerPropertySchemaProvider(&schemas, &error), qPrintable(error));
+        const QString intake = facade.createComponent("order/intake", 0, 0);
+        const QString inventory = facade.createComponent("order/inventory-check", 200, 0);
+        const QString packing = facade.createComponent("order/packing", 400, 0);
+        const QString shipment = facade.createComponent("order/shipment", 600, 0);
+        const QString delivery = facade.createComponent("order/delivery", 800, 0);
+        const QString exportStage = facade.createComponent("order/export", 1000, 0);
+        const QString inventoryRecovery = facade.createComponent("order/inventory-recovery", 400, 180);
+        const QString deliveryRetry = facade.createComponent("order/delivery-retry", 800, 180);
+        QVERIFY(!intake.isEmpty()); QVERIFY(!inventory.isEmpty()); QVERIFY(!packing.isEmpty());
+        QVERIFY(!shipment.isEmpty()); QVERIFY(!delivery.isEmpty()); QVERIFY(!exportStage.isEmpty());
+        QVERIFY(!inventoryRecovery.isEmpty()); QVERIFY(!deliveryRetry.isEmpty());
+        QVERIFY(facade.propertySchemaRegistry()->componentSchemaRows("order/delivery-retry").size() > 0);
+        for (const auto &pair : QList<QPair<QString, QString>>{
+                {intake, inventory}, {inventory, packing}, {packing, shipment}, {shipment, delivery},
+                {delivery, exportStage}, {inventory, inventoryRecovery}, {inventoryRecovery, inventory},
+                {delivery, deliveryRetry}, {deliveryRetry, shipment}})
+            QVERIFY2(!facade.connectPorts(pair.first, pair.second).isEmpty(), qPrintable(error));
+        const QString json = facade.exportService()->exportToJson(facade.graph());
+        QVERIFY(json.contains("order/inventory-recovery"));
+        QVERIFY(json.contains("order/delivery-retry"));
+        ComponentMapEditorFacade reopened;
+        QVERIFY2(reopened.registerComponentType(&types, &error), qPrintable(error));
+        QVERIFY(reopened.exportService()->importFromJson(reopened.graph(), json));
+        QCOMPARE(reopened.graph()->componentCount(), 8);
+        QCOMPARE(reopened.graph()->connectionCount(), 9);
+    }
 };
 
 QTEST_MAIN(tst_CustomizeExampleAuthoring)
