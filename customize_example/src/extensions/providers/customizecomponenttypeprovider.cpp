@@ -337,6 +337,10 @@ QVariantMap CustomizeComponentTypeProvider::componentTypeDescriptor(const QStrin
             ports.append(QVariantMap{{QStringLiteral("id"), key}, {QStringLiteral("direction"), QStringLiteral("output")},
                                      {QStringLiteral("messageType"), payloadType}, {QStringLiteral("required"), false}});
         descriptor.insert(QStringLiteral("ports"), ports);
+        QVariantList outputProperties;
+        for (const auto &key : outputKeys)
+            outputProperties.append(QVariantMap{{QStringLiteral("id"), key}});
+        descriptor.insert(QStringLiteral("outputProperties"), outputProperties);
         return descriptor;
     }
     if (componentTypeId.startsWith(QStringLiteral("pipeline/"))) {

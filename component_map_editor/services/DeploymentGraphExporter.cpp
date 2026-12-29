@@ -322,7 +322,21 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
                 }
                 return found;
             };
-            if (sourcePort.isEmpty()) sourcePort = soleDescriptorPort(sourceDescriptorPorts, QStringLiteral("output"));
+            if (sourcePort.isEmpty()) {
+                const QString selectedOutput = connection->outputKey().trimmed();
+                if (!selectedOutput.isEmpty()) {
+                    for (const QVariant &value : sourceDescriptorPorts) {
+                        const QVariantMap port = value.toMap();
+                        if (port.value(QStringLiteral("direction")).toString().compare(QStringLiteral("output"), Qt::CaseInsensitive) == 0
+                            && port.value(QStringLiteral("id")).toString().trimmed() == selectedOutput) {
+                            sourcePort = selectedOutput;
+                            break;
+                        }
+                    }
+                }
+                if (sourcePort.isEmpty())
+                    sourcePort = soleDescriptorPort(sourceDescriptorPorts, QStringLiteral("output"));
+            }
             if (targetPort.isEmpty()) targetPort = soleDescriptorPort(targetDescriptorPorts, QStringLiteral("input"));
         }
         QString messageType = stringProperty(connection, options.messageTypeProperty);

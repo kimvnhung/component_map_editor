@@ -54,8 +54,16 @@ ApplicationWindow {
             [inventory, inventoryException], [inventoryException, inventory], [delivery, deliveryRetry], [deliveryRetry, shipment]
         ];
         for (var i = 0; i < connections.length; ++i) {
-            if (!editorFacade.connectPorts(connections[i][0], connections[i][1]))
+            var connectionId = editorFacade.connectPorts(connections[i][0], connections[i][1]);
+            if (!connectionId)
                 return restoreSamplePipeline(snapshot, identity, "Could not connect order workflow: " + editorFacade.controller.lastConnectionRejectionReason());
+            var outputKey = "orders";
+            if (connections[i][0] === inventory && connections[i][1] === inventoryException)
+                outputKey = "exceptions";
+            else if (connections[i][0] === delivery && connections[i][1] === deliveryRetry)
+                outputKey = "exceptions";
+            if (!editorFacade.setConnectionOutputKey(connectionId, outputKey))
+                return restoreSamplePipeline(snapshot, identity, "Could not configure order output key: " + outputKey);
         }
         orderStatus = "Order workflow loaded; editor validation is advisory until Core accepts it";
         statusLabel.text = orderStatus;
