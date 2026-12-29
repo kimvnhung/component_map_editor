@@ -11,6 +11,9 @@ Core runtime có thể chạy tách khỏi Editor, kể cả trên tiến trình
 - Tách biệt mô hình miền, giao diện, tích hợp mở rộng và thực thi runtime.
 - Bảo đảm mọi thay đổi đồ thị tương tác đi qua một ranh giới điều phối có thể kiểm tra và hoàn tác.
 - Cho phép bổ sung loại thành phần, chính sách kết nối, lược đồ thuộc tính, quy tắc kiểm tra và ngữ nghĩa thực thi mà không gắn logic miền vào giao diện.
+- Tách hoàn toàn process/workflow/business logic cụ thể khỏi Core và Editor. Thư viện chỉ định nghĩa contract, registry, lifecycle và cơ chế điều phối tổng quát; ứng dụng tích hợp đăng ký definition và implementation.
+- Core cung cấp phương thức tổng quát để đăng ký process/component definition cùng factory/handler, resolve instance theo type/version và thực thi qua runtime context; không có process cụ thể được biên dịch sẵn vào thư viện.
+- Editor cung cấp phương thức tổng quát để đăng ký component metadata, schema, connection policy, validation/action provider và execution semantics descriptor để authoring/validation không hard-code domain.
 - Chuẩn hóa chẩn đoán kiểm tra để giao diện và tích hợp có thể phân biệt lỗi, cảnh báo và thông tin.
 - Hỗ trợ runtime thực thi Graph và cung cấp trạng thái, diagnostic, catalog cùng dữ liệu quan sát cho Editor.
 - Duy trì hợp đồng giao tiếp protobuf có version và tương thích ngược.
@@ -27,7 +30,7 @@ Các gói mở rộng công bố năng lực qua manifest và các provider có 
 
 ### 3.3. Miền triển khai và runtime
 
-Runtime xử lý Graph và thực thi Component. Chi tiết mô hình thread/process và điều phối Component chưa được chốt; thiết kế không áp đặt actor, mailbox hay chính sách hàng đợi. Trạng thái và lỗi được quản lý tách khỏi giao diện biên tập.
+Runtime xử lý Graph và thực thi Component đã được đăng ký. Core không triển khai process cụ thể; process được mô tả bằng definition/descriptor và được cung cấp implementation qua factory/handler hoặc execution contract của ứng dụng tích hợp. Runtime chỉ chịu trách nhiệm registry, resolve, lifecycle, context, routing, validation và điều phối invoke. Chi tiết mô hình thread/process và chính sách hàng đợi chưa được chốt; thiết kế không áp đặt actor, mailbox hay chính sách hàng đợi. Trạng thái và lỗi được quản lý tách khỏi giao diện biên tập.
 
 ### 3.4. Miền trình bày
 
@@ -72,6 +75,13 @@ Mô hình giữ tập hợp thành phần và kết nối cùng các chỉ mục
 Controller là cổng ghi mặc định cho thao tác tương tác. Trước khi áp dụng thay đổi, controller có thể kiểm tra ý định, áp chính sách miền và gọi bộ kiểm tra bất biến. Các thao tác có thể hoàn tác được biểu diễn thành lệnh; UndoStack là nguồn sự thật cho lịch sử undo/redo. Việc tách ý định khỏi lệnh thực thi cho phép đo độ trễ, từ chối thao tác không hợp lệ và giữ quy tắc chỉnh sửa nhất quán.
 
 ### 4.4. Dịch vụ miền
+
+Các dịch vụ miền trong thư viện chỉ cung cấp cơ chế tổng quát và không chứa implementation của một domain cụ thể. Process/workflow của ứng dụng được đăng ký qua các contract tương ứng rồi được registry/lifecycle sử dụng.
+
+- **Process registration (Core):** ứng dụng đăng ký `RuntimeExtensionPack` hoặc các component definition tương đương, gồm type ID ổn định, version, descriptor/schema, input/output contract và factory tạo handler. Registry từ chối type trùng, definition thiếu hoặc factory không hợp lệ; đăng ký thành công mới được catalog công bố.
+- **Process execution (Core):** runtime resolve type/version từ Graph và catalog, tạo handler instance, cấp `RuntimeContext`/`RuntimeEmitter`, invoke theo lifecycle và trả output/diagnostic. Handler do ứng dụng cung cấp; Core không biết semantics business của handler.
+- **Process registration (Editor):** ứng dụng đăng ký component type, connection policy, property schema, validation/action provider và execution-semantics descriptor qua `ExtensionContractRegistry`/`ComponentMapEditorFacade`. Editor dùng các contract này để palette, schema form và validation; không thực thi business process.
+- **Example boundary:** `customize_example` đặt toàn bộ provider, definition, fixture và handler domain-specific ở lớp ứng dụng/example. Các file này không được đưa vào target/library Core hoặc Editor và không được xem là API nội bộ của thư viện.
 
 - **Kiểm tra đồ thị:** tạo ảnh chụp dữ liệu ổn định và chuyển cho các provider. Kết quả gồm danh sách issue có mã, thông điệp, mức độ và ngữ cảnh. Kết quả tổng hợp không hợp lệ khi có lỗi; cảnh báo vẫn được giữ để UI trình bày.
 - **Chính sách và loại:** registry tra cứu mô tả loại, chuẩn hóa dữ liệu kết nối và quyết định khả năng nối giữa các cổng.
@@ -146,7 +156,7 @@ Runtime hỗ trợ các trạng thái dừng, khởi động, hoạt động, d�
 
 ### 7.2. Khởi tạo thực thi
 
-Runtime tiếp nhận Graph, kiểm tra và khởi tạo thực thi. Chi tiết xử lý Component, thread/process và cách lưu trạng thái chưa được chốt trong SRD.
+Runtime tiếp nhận Graph, kiểm tra và khởi tạo thực thi. Với mỗi component type, runtime tra cứu definition đã đăng ký, tạo handler qua factory tương ứng và khởi tạo context/state theo contract. Nếu type chưa đăng ký, version không tương thích hoặc không tạo được handler, runtime trả diagnostic và không bắt đầu execution. Process semantics và business behavior vẫn thuộc implementation do ứng dụng tích hợp đăng ký; thread/process và cách lưu trạng thái chưa được chốt trong SRD.
 
 ### 7.3. Xử lý và quan sát runtime
 
@@ -175,13 +185,14 @@ Quy tắc tiến hóa:
 
 ### 9.1. Chỉnh sửa và kiểm tra
 
-1. Gói mở rộng được nạp, xác thực tương thích và đăng ký provider.
-2. Giao diện yêu cầu danh mục loại và schema thuộc tính để dựng palette/inspector.
-3. Người dùng phát sinh ý định tạo, sửa, nối hoặc xóa.
-4. Controller kiểm tra quy tắc và bất biến, tạo lệnh chỉnh sửa phù hợp.
-5. Lệnh cập nhật mô hình và được ghi vào lịch sử undo/redo.
-6. Dịch vụ kiểm tra tạo snapshot, chạy các provider và trả danh sách issue.
-7. Giao diện hiển thị issue và cập nhật số liệu kết xuất.
+1. Ứng dụng tích hợp tạo definition/process handler và gói mở rộng, sau đó đăng ký qua API công khai của Core/Editor.
+2. Registry xác thực contract, type/version, factory và provider; chỉ công bố registration hợp lệ.
+3. Giao diện yêu cầu danh mục loại và schema thuộc tính để dựng palette/inspector.
+4. Người dùng phát sinh ý định tạo, sửa, nối hoặc xóa.
+5. Controller kiểm tra quy tắc và bất biến, tạo lệnh chỉnh sửa phù hợp.
+6. Lệnh cập nhật mô hình và được ghi vào lịch sử undo/redo.
+7. Dịch vụ kiểm tra tạo snapshot, chạy các provider và trả danh sách issue.
+8. Giao diện hiển thị issue và cập nhật số liệu kết xuất.
 
 ### 9.2. Thực thi và theo dõi runtime
 

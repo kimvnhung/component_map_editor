@@ -16,10 +16,10 @@ Component Map Editor là một bộ thư viện Qt C++/QML dùng để xây dự
 
 Bộ thư viện được tách thành hai thành phần:
 
-- **Core runtime:** thư viện xử lý Graph, quản lý lifecycle thực thi, validation ở tầng runtime và cung cấp gRPC service hợp nhất `RuntimeService` để giao tiếp với Editor. Contract gRPC và message sử dụng Protocol Buffers (protobuf).
-- **Editor:** thư viện chứa các module QML chính để tích hợp giao diện chỉnh sửa Graph. Editor chỉ chịu trách nhiệm chỉnh sửa và validate Graph; phần thực thi có thể chạy trên một tiến trình nền khác. Editor sử dụng `RuntimeService` để gửi command và nhận event trạng thái qua server streaming, đồng thời có thể kết nối lại để theo dõi runtime.
+- **Core runtime:** thư viện xử lý Graph, quản lý lifecycle thực thi, validation ở tầng runtime và cung cấp gRPC service hợp nhất `RuntimeService` để giao tiếp với Editor. Core cung cấp cơ chế tổng quát để ứng dụng đăng ký process/component definition, factory hoặc handler theo contract công khai và điều phối việc thực thi chúng; Core không chứa process, workflow hay business logic cụ thể của bất kỳ domain nào. Contract gRPC và message sử dụng Protocol Buffers (protobuf).
+- **Editor:** thư viện chứa các module QML chính để tích hợp giao diện chỉnh sửa Graph. Editor chỉ chịu trách nhiệm chỉnh sửa, validate Graph và cung cấp cơ chế tổng quát để ứng dụng đăng ký metadata, schema, provider và process definition phục vụ authoring; Editor không chứa process, workflow hay business logic cụ thể. Phần thực thi có thể chạy trên một tiến trình nền khác. Editor sử dụng `RuntimeService` để gửi command và nhận event trạng thái qua server streaming, đồng thời có thể kết nối lại để theo dõi runtime.
 
-Dự án phải kèm theo một example có tên `customize_example` để chứng minh cách ứng dụng Qt tích hợp và tùy biến các QML module của thư viện.
+Dự án có thể kèm theo các example như `customize_example` để chứng minh cách ứng dụng Qt tích hợp và tùy biến các QML module của thư viện. Example và fixture chỉ thuộc lớp ứng dụng minh họa, không được trở thành implementation hoặc dependency của Core hay Editor.
 
 Thư viện cung cấp:
 
@@ -31,7 +31,7 @@ Thư viện cung cấp:
 - Cơ chế liên kết dữ liệu đầu ra của Component nguồn với thuộc tính của Component đích.
 - Cơ chế discovery và cập nhật danh mục Component tại runtime khi chương trình đang chạy.
 - Khả năng đóng gói/xuất một Graph đã thiết kế thành Component để đăng ký vào catalog và sử dụng như một Component trong Graph khác.
-- API C++ và QML ổn định để ứng dụng tích hợp có thể mở rộng giao diện, Component và hành vi thực thi.
+- API C++ và QML ổn định để ứng dụng tích hợp có thể mở rộng giao diện, đăng ký Component/process và cung cấp hành vi thực thi; Core/Editor chỉ cung cấp contract, registry và cơ chế điều phối tổng quát, không cài đặt business process cụ thể.
 
 ## 3. Mục tiêu sản phẩm
 
@@ -63,12 +63,12 @@ Thư viện cung cấp:
 - Editor cung cấp các module QML chính cho chỉnh sửa, validate và theo dõi runtime.
 - Khả năng thực thi runtime trên tiến trình nền khác và kết nối lại để theo dõi.
 - API C++/QML cho ứng dụng Qt tích hợp.
-- Example `customize_example` minh họa cách sử dụng và tùy biến QML module.
+- Example `customize_example` minh họa cách sử dụng và tùy biến QML module; mọi process/workflow cụ thể trong example phải được đăng ký từ lớp ứng dụng thông qua API công khai, không được đưa vào Core hoặc Editor.
 
 ### 4.2. Ngoài phạm vi ban đầu
 
 - Một IDE hoàn chỉnh độc lập với hệ thống dự án riêng.
-- Định nghĩa business logic cụ thể cho mọi Component.
+- Cài đặt process, workflow hoặc business logic cụ thể của một domain trong Core runtime hoặc Editor; các nội dung này chỉ thuộc ứng dụng tích hợp/example.
 - Bắt buộc Editor phải nằm cùng tiến trình với core runtime.
 - Hệ thống tài khoản, phân quyền người dùng và máy chủ quản lý Component.
 - Đồng bộ chỉnh sửa Graph nhiều người dùng theo thời gian thực.
@@ -121,7 +121,8 @@ Các lớp giao diện không được tự ý thay đổi dữ liệu miền ng
 - **Deterministic:** cùng Graph, cùng catalog và cùng cấu hình phải cho kết quả validation nhất quán.
 - **An toàn khi cập nhật:** catalog mới chỉ được công bố sau khi kiểm tra hợp lệ; catalog đang hoạt động không bị mất khi bản cập nhật lỗi.
 - **Có thể quan sát:** trạng thái, lỗi, cảnh báo và lý do từ chối phải có thể truy vấn từ C++ và hiển thị trong QML.
-- **Mở rộng độc lập:** bổ sung Component không yêu cầu sửa GraphCanvas, Palette hoặc PropertyPanel.
+- **Mở rộng độc lập:** bổ sung Component/process không yêu cầu sửa GraphCanvas, Palette, PropertyPanel, Core executor hoặc Editor; process cụ thể được đăng ký bằng contract tổng quát.
+- **Ranh giới thư viện–ứng dụng:** Core và Editor không chứa implementation domain-specific. Ứng dụng tích hợp đăng ký process definition, metadata, schema, factory/handler và provider qua API công khai; thư viện chỉ lưu registry, validate contract, tạo instance và điều phối thực thi.
 - **Hợp đồng protobuf:** mọi giao tiếp giữa Editor, Core runtime và các tiến trình liên quan phải dùng protobuf schema versioned, tương thích ngược trong phạm vi phiên bản được hỗ trợ và có cơ chế xử lý message không nhận diện.
 - **gRPC thống nhất:** giao tiếp dùng một service hợp nhất `RuntimeService`; RPC điều khiển/truy vấn dùng request/response, còn cập nhật runtime dùng server-streaming event.
 - **Kết nối lại:** sau khi mất kết nối, Editor lấy snapshot đầy đủ của runtime rồi tiếp tục nhận các event mới; không yêu cầu replay lịch sử event.
@@ -144,11 +145,12 @@ Các lớp giao diện không được tự ý thay đổi dữ liệu miền ng
 12. Editor nhận được event runtime qua server streaming và sau khi reconnect có thể lấy snapshot đầy đủ rồi tiếp tục nhận event mới.
 13. Core runtime chỉ bind loopback và không yêu cầu xác thực trong phiên bản đầu.
 14. Người dùng có thể xuất một Graph đã thiết kế thành Component, đăng ký Component đó vào catalog, rồi thêm và sử dụng nó trong Graph khác như Component thông thường; cấu hình đầu vào/đầu ra được ánh xạ rõ ràng và Graph gốc không bị thay đổi.
+15. Core và Editor không chứa process/workflow/business logic cụ thể của example hoặc domain. Ứng dụng tích hợp có thể đăng ký process definition, metadata, schema và implementation handler/factory qua API tổng quát; Core có thể tạo và thực thi process đã đăng ký theo Graph/runtime contract.
 
 ## 9. Ràng buộc kỹ thuật
 
 - Qt 6 và QML là nền tảng giao diện chính.
-- C++ là nền tảng của model, service, registry và runtime adapter.
+- C++ là nền tảng của model, service, registry và runtime adapter. Core cung cấp API đăng ký và thực thi process/component tổng quát; implementation process cụ thể do ứng dụng tích hợp cung cấp.
 - Protocol Buffers là định dạng bắt buộc để tuần tự hóa và truyền thông giữa Editor, Core runtime và các tiến trình liên quan; protobuf schema phải được quản lý version và mã nguồn C++ tương ứng được sinh trong quá trình build.
 - gRPC là transport/RPC bắt buộc giữa Editor và Core runtime; phiên bản đầu sử dụng Local TCP trên loopback.
 - Contract phải cung cấp một `RuntimeService` hợp nhất, gồm RPC request/response cho command và truy vấn, RPC lấy snapshot, cùng server-streaming RPC cho event runtime.
