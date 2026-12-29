@@ -2,9 +2,36 @@ cmake_minimum_required(VERSION 3.21)
 
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickTest Test)
 
+qt_add_executable(tst_GenericRegistrationBoundary
+    tst_GenericRegistrationBoundary.cpp
+    ${CMAKE_SOURCE_DIR}/component_map_editor/extensions/contracts/ExtensionContractRegistry.cpp
+    ${CMAKE_SOURCE_DIR}/component_map_editor/extensions/contracts/ExtensionApiVersion.cpp
+    ${CMAKE_SOURCE_DIR}/component_map_editor/extensions/contracts/ExtensionManifest.cpp
+)
+target_link_libraries(tst_GenericRegistrationBoundary PRIVATE Qt6::Test)
+target_include_directories(tst_GenericRegistrationBoundary PRIVATE ${CMAKE_SOURCE_DIR}/component_map_editor ${CMAKE_BINARY_DIR}/proto)
+target_link_libraries(tst_GenericRegistrationBoundary PRIVATE cme_proto)
+add_test(NAME tst_GenericRegistrationBoundary COMMAND tst_GenericRegistrationBoundary WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+qt_add_executable(tst_LibraryBoundary tst_LibraryBoundary.cpp)
+target_link_libraries(tst_LibraryBoundary PRIVATE Qt6::Test)
+target_compile_definitions(tst_LibraryBoundary PRIVATE CME_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME tst_LibraryBoundary COMMAND tst_LibraryBoundary WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+add_test(NAME check_workflow_boundary
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/check_workflow_boundary.cmake)
+add_test(NAME check_moved_workflow_headers
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tests/check_moved_workflow_headers.cmake)
+
+# Example-owned implementation tests are only meaningful when the example targets
+# are present. Keep the generic boundary tests available in library-only builds.
+if(NOT CME_BUILD_EXAMPLES)
+    return()
+endif()
+
 # Public editor facade contract covers generic authoring operations.
 qt_add_executable(tst_EditorFacadeContract
     tst_EditorFacadeContract.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.cpp
 )
 
 target_link_libraries(tst_EditorFacadeContract
@@ -22,6 +49,7 @@ add_test(
 # Example-app domain authoring workflow uses only the editor public facade.
 qt_add_executable(tst_CustomizeExampleAuthoring
     tst_CustomizeExampleAuthoring.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/WorkflowPipelineBridge.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizecomponenttypeprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizeconnectionpolicyprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizepropertyschemaprovider.cpp
@@ -47,6 +75,7 @@ target_link_libraries(tst_CustomizeExampleAuthoring
     PRIVATE
         Qt6::Test
         cme_editor_ui_module
+        cme_example_proto
 )
 
 target_include_directories(tst_CustomizeExampleAuthoring
@@ -205,6 +234,11 @@ add_test(
 
 qt_add_executable(tst_PersistenceValidation
     tst_PersistenceValidation.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowConnectionValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowStructureValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowTopologyValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowValidationProvider.cpp
 )
 
 
@@ -212,6 +246,7 @@ target_link_libraries(tst_PersistenceValidation
     PRIVATE
         Qt6::Test
         cme_editor_ui_module
+        cme_example_proto
 )
 
 target_include_directories(tst_PersistenceValidation
@@ -300,6 +335,8 @@ add_test(
 
 qt_add_executable(tst_TypeRegistry
     tst_TypeRegistry.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleConnectionPolicyProvider.cpp
 )
 
 target_link_libraries(tst_TypeRegistry
@@ -321,6 +358,8 @@ add_test(
 
 qt_add_executable(tst_GraphEditorController
     tst_GraphEditorController.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleConnectionPolicyProvider.cpp
 )
 
 target_link_libraries(tst_GraphEditorController
@@ -342,6 +381,17 @@ add_test(
 
 qt_add_executable(tst_PropertySchemaRegistry
     tst_PropertySchemaRegistry.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleActionProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleConnectionPolicyProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleExecutionSemanticsProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleExtensionPack.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SamplePropertySchemaProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowConnectionValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowStructureValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowTopologyValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowValidationProvider.cpp
 )
 
 target_link_libraries(tst_PropertySchemaRegistry
@@ -635,6 +685,7 @@ add_test(
 # when gRPC descriptor transport is unavailable.
 qt_add_executable(tst_PropertySchemaNormalizedRowBaseline
     tst_PropertySchemaNormalizedRowBaseline.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SamplePropertySchemaProvider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizepropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/pipelinepropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/connectionpropertyschemaprovider.cpp
@@ -727,6 +778,7 @@ add_test(
 # ── Phase 3: Runtime core vertical slice ─────────────────────────────────────
 qt_add_executable(tst_RuntimeCorePhase3
     tst_RuntimeCorePhase3.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/src/RecordPipelineExtension.cpp
 )
 
 target_link_libraries(tst_RuntimeCorePhase3
@@ -734,11 +786,13 @@ target_link_libraries(tst_RuntimeCorePhase3
         Qt6::Test
         cme_runtime_core
         cme_proto
+        cme_example_proto
 )
 
 target_include_directories(tst_RuntimeCorePhase3
     PRIVATE
         ${CMAKE_SOURCE_DIR}/component_map_runtime/include
+        ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/include
         ${CMAKE_BINARY_DIR}/proto
 )
 
@@ -799,6 +853,7 @@ add_test(
 # Phase 4: runtime extension pack and handler registry contract.
 qt_add_executable(tst_RuntimeExtensionPhase4
     tst_RuntimeExtensionPhase4.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/src/BuiltinFactoryExtension.cpp
 )
 
 target_link_libraries(tst_RuntimeExtensionPhase4
@@ -810,6 +865,7 @@ target_link_libraries(tst_RuntimeExtensionPhase4
 target_include_directories(tst_RuntimeExtensionPhase4
     PRIVATE
         ${CMAKE_SOURCE_DIR}/component_map_runtime/include
+        ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/include
 )
 
 add_test(
@@ -964,12 +1020,16 @@ target_link_libraries(tst_RuntimeProcessPhase5
         gRPC::grpc++
 )
 
+if(TARGET customize_example_runtime)
+    set(CME_RUNTIME_PROCESS_TARGET customize_example_runtime)
+else()
+    set(CME_RUNTIME_PROCESS_TARGET cme_runtime_server)
+endif()
 target_compile_definitions(tst_RuntimeProcessPhase5
     PRIVATE
-        COMPONENT_MAP_RUNTIME_PROCESS_EXECUTABLE="$<TARGET_FILE:cme_runtime_server>"
+        COMPONENT_MAP_RUNTIME_PROCESS_EXECUTABLE="$<TARGET_FILE:${CME_RUNTIME_PROCESS_TARGET}>"
 )
-
-add_dependencies(tst_RuntimeProcessPhase5 cme_runtime_server)
+add_dependencies(tst_RuntimeProcessPhase5 ${CME_RUNTIME_PROCESS_TARGET})
 
 add_test(
     NAME tst_RuntimeProcessPhase5
@@ -983,6 +1043,7 @@ set_tests_properties(tst_RuntimeProcessPhase5 PROPERTIES TIMEOUT 20)
 # ── Graph Component portable package contract and store ──────────────────────
 qt_add_executable(tst_GraphComponentPackage
     tst_GraphComponentPackage.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/WorkflowPipelineBridge.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizecomponenttypeprovider.cpp
     ${CMAKE_SOURCE_DIR}/component_map_editor/extensions/contracts/GraphComponentPackageContract.cpp
 )
@@ -993,6 +1054,7 @@ target_link_libraries(tst_GraphComponentPackage
         cme_editor_ui_module
         cme_runtime_core
         cme_proto
+        cme_example_proto
 )
 
 target_include_directories(tst_GraphComponentPackage

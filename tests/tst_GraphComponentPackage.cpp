@@ -9,6 +9,7 @@
 #include "extensions/providers/customizecomponenttypeprovider.h"
 #include "component_map_runtime/GraphComponentPackageStore.h"
 #include "component_map_runtime/GraphComponentPackageResolver.h"
+#include "../customize_example/src/WorkflowPipelineBridge.h"
 
 class tst_GraphComponentPackage : public QObject
 {
@@ -300,8 +301,9 @@ private slots:
         QTest::qWait(20);
         QVERIFY(!manager.refreshRuntimeCatalog());
         QVERIFY(!manager.runtimeLastError().isEmpty());
-        QVERIFY(manager.runtimePipelineRecordSummary(QStringLiteral("sample-export"),
-                                                    QStringLiteral("sample-reject-export")).isEmpty());
+        WorkflowPipelineBridge bridge(&manager);
+        QVERIFY(bridge.recordSummary(QStringLiteral("sample-export"),
+                                     QStringLiteral("sample-reject-export")).isEmpty());
         QVERIFY(!manager.runtimeLastError().isEmpty());
         QVERIFY(!manager.startRuntime());
         QVERIFY(!manager.runtimeLastError().isEmpty());
@@ -356,7 +358,8 @@ private slots:
             ComponentMapEditorManager manager;
             manager.runtimeClient()->setTimeoutMs(500);
             manager.setRuntimeAddress(QStringLiteral("127.0.0.1:%1").arg(port));
-            const QVariantMap summary = manager.runtimePipelineRecordSummary(
+            WorkflowPipelineBridge bridge(&manager);
+            const QVariantMap summary = bridge.recordSummary(
                 QStringLiteral("sample-export"), QStringLiteral("sample-reject-export"));
             QCOMPARE(summary.value(QStringLiteral("valid")).toList().size(), 1);
             QCOMPARE(summary.value(QStringLiteral("rejected")).toList().size(), 1);

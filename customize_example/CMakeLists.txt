@@ -77,6 +77,8 @@ qt_add_qml_module(customize_example_app
         ${SOURCE_FILES}
         src/extensions/providers/customizeextensionpack.cpp
         src/extensions/providers/customizeextensionpack.h
+        src/WorkflowPipelineBridge.cpp
+        src/WorkflowPipelineBridge.h
         src/extensions/providers/validators/workflowvalidationprovider.cpp
         src/extensions/providers/validators/workflowvalidationprovider.h
         src/extensions/sample_pack/SampleExecutionSemanticsProvider.cpp

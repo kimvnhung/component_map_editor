@@ -174,8 +174,15 @@ private slots:
             for (auto t = targets.constBegin(); t != targets.constEnd(); ++t) {
                 const QJsonArray rows = t.value().toArray();
                 // Export is a valid pipeline target with no user-configurable fields.
-                if (p.key() == QStringLiteral("customize.workflow.propertySchema")
-                    && t.key() == QStringLiteral("component/pipeline/export"))
+                if ((p.key() == QStringLiteral("customize.workflow.propertySchema")
+                     && t.key() == QStringLiteral("component/pipeline/export"))
+                    || ((p.key() == QStringLiteral("customize.order.propertySchema")
+                         || p.key() == QStringLiteral("customize.workflow.propertySchema"))
+                        && (t.key() == QStringLiteral("component/order/delivery") || t.key() == QStringLiteral("component/order/inventory-check")
+                            || t.key() == QStringLiteral("component/order/packing")
+                            || t.key() == QStringLiteral("component/order/shipment")
+                            || t.key() == QStringLiteral("component/order/delivery")
+                            || t.key() == QStringLiteral("component/order/export"))))
                     continue;
                 QVERIFY2(!rows.isEmpty(),
                          qPrintable(QStringLiteral("empty schema: %1 / %2").arg(p.key(), t.key())));

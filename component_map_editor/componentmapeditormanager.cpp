@@ -3,7 +3,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <pipeline_record.pb.h>
 
 #include "services/DeploymentGraphExporter.h"
 #include <QDir>
@@ -226,74 +225,6 @@ bool ComponentMapEditorManager::deployAndActivate(GraphModel *graph, const QStri
     if (!refreshed)
         clearPackageDeploymentPins();
     return refreshed;
-}
-
-bool ComponentMapEditorManager::publishPipelineRecords(const QString &componentId,
-                                                       const QString &recordsJson)
-{
-    const QJsonDocument document = QJsonDocument::fromJson(recordsJson.toUtf8());
-    if (!document.isArray()) {
-        m_runtimeLastError = QStringLiteral("Sample records must be a JSON array.");
-        emit runtimeStatusChanged();
-        return false;
-    }
-    cme::pipeline::v1::RecordBatch batch;
-    batch.set_schema_version(1);
-    for (const auto &value : document.array()) {
-        if (!value.isObject()) {
-            m_runtimeLastError = QStringLiteral("Each sample record must be a JSON object.");
-            emit runtimeStatusChanged();
-            return false;
-        }
-        const QJsonObject record = value.toObject();
-        auto *item = batch.add_records();
-        item->set_record_id(record.value(QStringLiteral("recordId")).toString().toStdString());
-        item->set_name(record.value(QStringLiteral("name")).toString().toStdString());
-        item->set_amount(record.value(QStringLiteral("amount")).toDouble());
-        item->set_active(record.value(QStringLiteral("active")).toBool());
-    }
-    std::string bytes;
-    batch.SerializeToString(&bytes);
-    return publishRuntimeEvent(QStringLiteral("included-records-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)),
-                               componentId, QStringLiteral("cme.pipeline.v1.RecordBatch"),
-                               QByteArray(bytes.data(), static_cast<int>(bytes.size())));
-}
-
-QVariantMap ComponentMapEditorManager::runtimePipelineRecordSummary(
-    const QString &validComponentId, const QString &rejectedComponentId)
-{
-    QVariantMap result;
-    const QList<QPair<QString, QString>> resultComponents = {
-        qMakePair(QStringLiteral("valid"), validComponentId),
-        qMakePair(QStringLiteral("rejected"), rejectedComponentId)};
-    for (const auto &pair : resultComponents) {
-        const QVariantMap status = runtimeComponentStatus(pair.second);
-        if (!m_runtimeLastError.isEmpty())
-            return {};
-        if (!status.value(QStringLiteral("found")).toBool()) {
-            m_runtimeLastError = QStringLiteral("Core has no result for component %1.").arg(pair.second);
-            emit runtimeStatusChanged();
-            return {};
-        }
-        cme::pipeline::v1::RecordBatch batch;
-        const QByteArray state = status.value(QStringLiteral("state")).toByteArray();
-        if (!batch.ParseFromArray(state.constData(), state.size()) || batch.schema_version() != 1) {
-            m_runtimeLastError = QStringLiteral("Core result at %1 is not a supported RecordBatch.").arg(pair.second);
-            emit runtimeStatusChanged();
-            return {};
-        }
-        QVariantList records;
-        for (const auto &record : batch.records()) {
-            records.append(QVariantMap{{QStringLiteral("recordId"), QString::fromStdString(record.record_id())},
-                                       {QStringLiteral("name"), QString::fromStdString(record.name())},
-                                       {QStringLiteral("amount"), record.amount()},
-                                       {QStringLiteral("active"), record.active()},
-                                       {QStringLiteral("rejected"), record.rejected()},
-                                       {QStringLiteral("reason"), QString::fromStdString(record.rejection_reason())}});
-        }
-        result.insert(pair.first, records);
-    }
-    return result;
 }
 
 bool ComponentMapEditorManager::publishRuntimeEvent(const QString &eventId,

@@ -102,7 +102,7 @@ ApplicationWindow {
             corePipelineSummary = "Core disconnected; no authoritative pipeline result";
             return;
         }
-        var summary = editorManager.runtimePipelineRecordSummary("sample-export", "sample-reject-export");
+        var summary = workflowPipelineBridge.recordSummary("sample-export", "sample-reject-export");
         if (editorManager.runtimeLastError.length > 0) {
             corePipelineSummary = "Core observation failed: " + editorManager.runtimeLastError;
             return;
@@ -248,7 +248,7 @@ ApplicationWindow {
                         if (!editorManager.startRuntime()) {
                             statusLabel.text = "✗ Core failed to start: " + editorManager.runtimeLastError;
                             statusLabel.color = "#c62828";
-                        } else if (!editorManager.publishPipelineRecords("sample-ingest", JSON.stringify(fixture.records))) {
+                        } else if (!workflowPipelineBridge.publishRecords("sample-ingest", JSON.stringify(fixture.records))) {
                             statusLabel.text = "✗ Sample records were not accepted by the running Core: "
                                     + editorManager.runtimeLastError + "; runtime may remain active";
                             statusLabel.color = "#c62828";

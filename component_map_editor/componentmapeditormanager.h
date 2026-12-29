@@ -79,9 +79,6 @@ public:
     Q_INVOKABLE void clearPackageDeploymentPins();
     Q_INVOKABLE bool publishRuntimeEvent(const QString &eventId, const QString &componentId,
                                          const QString &messageType, const QByteArray &payload);
-    Q_INVOKABLE bool publishPipelineRecords(const QString &componentId, const QString &recordsJson);
-    Q_INVOKABLE QVariantMap runtimePipelineRecordSummary(const QString &validComponentId,
-                                                          const QString &rejectedComponentId);
     Q_INVOKABLE QVariantMap runtimeComponentStatus(const QString &componentId);
     Q_INVOKABLE QVariantList runtimeEventHistory(int limit = 50);
     Q_INVOKABLE QVariantList runtimeLogs(int limit = 50);

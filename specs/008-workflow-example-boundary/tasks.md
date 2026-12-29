@@ -36,7 +36,7 @@ description: "Executable task list for moving workflow example sources out of Co
 - [X] T008 [P] Add a dedicated example/domain protobuf target in `proto/CMakeLists.txt` for `proto/order_fulfillment.proto` and `proto/pipeline_record.proto`, keeping generic protobuf targets free of those inputs
 - [X] T009 [P] Define the example-owned editor and runtime target structure in `customize_example/CMakeLists.txt`, including explicit include directories and links to `cme_editor_ui_module`, `cme_runtime_core`, and the example/domain protobuf target
 - [X] T010 [P] Create the example-owned runtime composition entry point under `customize_example/runtime/main.cpp` and document its target registration order in `specs/008-workflow-example-boundary/contracts/example-integration.md`
-- [ ] T011 Add a generic registration contract test in `tests/tst_GenericRegistrationBoundary.cpp` covering complete descriptor registration, duplicate/incomplete rejection, application-owned handler creation, runtime context/emitter lifecycle, outputs, and structured diagnostics
+- [X] T011 Add a generic registration contract test in `tests/tst_GenericRegistrationBoundary.cpp` covering complete descriptor registration, duplicate/incomplete rejection, application-owned handler creation, runtime context/emitter lifecycle, outputs, and structured diagnostics
 
 **Checkpoint**: Generic Core/Editor manifests no longer own workflow code, generic registration remains testable, and the example target structure can receive moved sources.
 
@@ -50,17 +50,17 @@ description: "Executable task list for moving workflow example sources out of Co
 
 ### Tests for User Story 1
 
-- [ ] T012 [P] [US1] Add a source-manifest boundary test in `tests/tst_LibraryBoundary.cpp` that rejects `sample_pack`, workflow identifiers, example fixtures/manifests, moved runtime extensions, and domain protobuf paths in Core/Editor target manifests
-- [ ] T013 [P] [US1] Add a generic non-workflow application registration fixture in `tests/tst_GenericRegistrationBoundary.cpp` that links only generic library targets and local test doubles
-- [ ] T014 [P] [US1] Add clean library-only configure/build/CTest commands and expected results to `specs/008-workflow-example-boundary/quickstart.md`
+- [X] T012 [P] [US1] Add a source-manifest boundary test in `tests/tst_LibraryBoundary.cpp` that rejects `sample_pack`, workflow identifiers, example fixtures/manifests, moved runtime extensions, and domain protobuf paths in Core/Editor target manifests
+- [X] T013 [P] [US1] Add a generic non-workflow application registration fixture in `tests/tst_GenericRegistrationBoundary.cpp` that links only generic library targets and local test doubles
+- [X] T014 [P] [US1] Add clean library-only configure/build/CTest commands and expected results to `specs/008-workflow-example-boundary/quickstart.md`
 
 ### Implementation for User Story 1
 
 - [X] T015 [US1] Verify `component_map_editor/CMakeLists.txt` retains only generic contracts, registries, adapters, models, services, and UI sources after sample-pack removal
 - [X] T016 [US1] Verify `component_map_runtime/CMakeLists.txt` retains only generic runtime registry, handler, context, engine, deployment, persistence, catalog, discovery, package, and transport sources
 - [X] T017 [US1] Update `proto/CMakeLists.txt` and dependent target links so `cme_editor_core` and `cme_runtime_core` do not transitively expose example/domain generated protobuf headers
-- [ ] T018 [US1] Register `tst_LibraryBoundary` and `tst_GenericRegistrationBoundary` in `tests/CMakeLists.txt` with only generic library dependencies
-- [ ] T019 [US1] Run the clean library-only build and generic test suite from `build/workflow-boundary-libraries` and resolve any dependency or generated-artifact leakage
+- [X] T018 [US1] Register `tst_LibraryBoundary` and `tst_GenericRegistrationBoundary` in `tests/CMakeLists.txt` with only generic library dependencies
+- [X] T019 [US1] Run the clean library-only build and generic test suite from `build/workflow-boundary-libraries` and resolve any dependency or generated-artifact leakage
 
 **Checkpoint**: User Story 1 is independently complete when generic libraries build and generic registration tests pass with examples disabled.
 
@@ -74,22 +74,22 @@ description: "Executable task list for moving workflow example sources out of Co
 
 ### Tests for User Story 2
 
-- [ ] T020 [P] [US2] Move or retarget sample-pack contract tests in `tests/tst_ExtensionContractRegistry.cpp`, `tests/tst_ExtensionStartupLoader.cpp`, `tests/tst_CompatibilityMigrationToolkit.cpp`, and `tests/tst_PropertySchemaRegistry.cpp` to explicit example-owned source/target dependencies
-- [ ] T021 [P] [US2] Retarget pipeline and runtime extension tests in `tests/tst_RuntimeCorePhase3.cpp`, `tests/tst_RuntimeExtensionPhase4.cpp`, and `tests/tst_OrderFulfillmentRuntime.cpp` to the example runtime target and domain protobuf target
-- [ ] T022 [P] [US2] Extend `tests/tst_CustomizeExampleAuthoring.cpp` and `tests/tst_PropertySchemaNormalizedRowBaseline.cpp` to validate moved workflow providers through the application-owned extension pack
+- [X] T020 [P] [US2] Move or retarget sample-pack contract tests in `tests/tst_ExtensionContractRegistry.cpp`, `tests/tst_ExtensionStartupLoader.cpp`, `tests/tst_CompatibilityMigrationToolkit.cpp`, and `tests/tst_PropertySchemaRegistry.cpp` to explicit example-owned source/target dependencies
+- [X] T021 [P] [US2] Retarget pipeline and runtime extension tests in `tests/tst_RuntimeCorePhase3.cpp`, `tests/tst_RuntimeExtensionPhase4.cpp`, and `tests/tst_OrderFulfillmentRuntime.cpp` to the example runtime target and domain protobuf target
+- [X] T022 [P] [US2] Extend `tests/tst_CustomizeExampleAuthoring.cpp` and `tests/tst_PropertySchemaNormalizedRowBaseline.cpp` to validate moved workflow providers through the application-owned extension pack
 
 ### Implementation for User Story 2
 
 - [X] T023 [P] [US2] Move `component_map_editor/extensions/sample_pack/SampleActionProvider.{h,cpp}`, `SampleComponentTypeProvider.{h,cpp}`, `SampleConnectionPolicyProvider.{h,cpp}`, `SampleExecutionSemanticsProvider.{h,cpp}`, `SamplePropertySchemaProvider.{h,cpp}`, `SampleValidationProvider.{h,cpp}`, and `SampleExtensionPack.{h,cpp}` into `customize_example/src/extensions/sample_pack/`
 - [X] T024 [P] [US2] Move `component_map_editor/extensions/sample_pack/built_in_validation_providers/WorkflowConnectionValidationProvider.{h,cpp}`, `WorkflowStructureValidationProvider.{h,cpp}`, `WorkflowTopologyValidationProvider.{h,cpp}`, and `WorkflowValidationProvider.{h,cpp}` into the example-owned sample-pack directory
 - [X] T025 [P] [US2] Move `component_map_editor/extensions/sample_pack/manifest.sample.workflow.json` and `manifest.sample.workflow.legacy_v0.json` into `customize_example/src/extensions/manifests/` and update manifest copying in `customize_example/CMakeLists.txt`
-- [ ] T026 [US2] Update `customize_example/main.cpp` and `customize_example/src/extensions/providers/customizeextensionpack.cpp` to register all application-owned providers through the generic Editor contracts without including library-owned sample paths
+- [X] T026 [US2] Update `customize_example/main.cpp` and `customize_example/src/extensions/providers/customizeextensionpack.cpp` to register all application-owned providers through the generic Editor contracts without including library-owned sample paths
 - [X] T027 [US2] Move `component_map_runtime/include/component_map_runtime/BuiltinFactoryExtension.h`, `RecordPipelineExtension.h`, and `OrderFulfillmentExtension.h` plus their `.cpp` files into `customize_example/runtime/extensions/`
 - [X] T028 [US2] Implement example runtime registration in `customize_example/runtime/main.cpp` or the selected example runtime composition target using `makeBuiltinFactoryExtension`, `makeRecordPipelineExtension`, and `makeOrderFulfillmentExtension`
 - [X] T029 [US2] Link moved runtime extensions against `cme_runtime_core` and the domain protobuf target in `customize_example/CMakeLists.txt` or the dedicated example runtime CMake target
-- [ ] T030 [US2] Update include paths and test source lists for moved headers in `tests/CMakeLists.txt` and all affected test files without adding workflow sources back to Core/Editor targets
+- [X] T030 [US2] Update include paths and test source lists for moved headers in `tests/CMakeLists.txt` and all affected test files without adding workflow sources back to Core/Editor targets
 - [X] T031 [US2] Preserve example fixture and manifest ownership in `customize_example/src/fixtures/`, `customize_example/src/extensions/manifests/`, and `customize_example/docs/`, including the existing order and pipeline demonstration documentation
-- [ ] T032 [US2] Build `customize_example_app`, the example runtime target, and focused example tests from `build/workflow-boundary-example`, then run `ctest --test-dir build/workflow-boundary-example --output-on-failure`
+- [X] T032 [US2] Build `customize_example_app`, the example runtime target, and focused example tests from `build/workflow-boundary-example`, then run `ctest --test-dir build/workflow-boundary-example --output-on-failure`
 
 **Checkpoint**: User Story 2 is independently complete when the example builds and its focused authoring/runtime behavior passes without any reverse library dependency.
 
@@ -103,17 +103,17 @@ description: "Executable task list for moving workflow example sources out of Co
 
 ### Tests for User Story 3
 
-- [ ] T033 [P] [US3] Add a dependency-graph assertion script/test at `tests/check_workflow_boundary.cmake` that fails on Core/Editor reverse edges to `customize_example` or example/domain protobuf targets
-- [ ] T034 [P] [US3] Add a moved-header consumer scan at `tests/check_moved_workflow_headers.cmake` covering `Sample*`, `BuiltinFactoryExtension`, `RecordPipelineExtension`, and `OrderFulfillmentExtension`
-- [ ] T035 [P] [US3] Add migration and compatibility assertions to `tests/tst_Phase6CutoverReadiness.cpp` for generic consumers and application-owned moved implementation headers
+- [X] T033 [P] [US3] Add a dependency-graph assertion script/test at `tests/check_workflow_boundary.cmake` that fails on Core/Editor reverse edges to `customize_example` or example/domain protobuf targets
+- [X] T034 [P] [US3] Add a moved-header consumer scan at `tests/check_moved_workflow_headers.cmake` covering `Sample*`, `BuiltinFactoryExtension`, `RecordPipelineExtension`, and `OrderFulfillmentExtension`
+- [X] T035 [P] [US3] Add migration and compatibility assertions to `tests/tst_Phase6CutoverReadiness.cpp` for generic consumers and application-owned moved implementation headers
 
 ### Implementation for User Story 3
 
-- [ ] T036 [US3] Document the final source ownership inventory, target dependency direction, and compatibility impact in `specs/008-workflow-example-boundary/data-model.md` and `specs/008-workflow-example-boundary/contracts/library-boundary.md`
-- [ ] T037 [US3] Document migration from moved implementation headers to application-owned targets or generic contracts in `customize_example/docs/WORKFLOW_BOUNDARY_MIGRATION.md`
-- [ ] T038 [US3] Add boundary and migration checks to `tests/CMakeLists.txt` and the project CTest registration so they run in the example-enabled validation workflow
-- [ ] T039 [US3] Generate and inspect `build/workflow-boundary-example/dependencies.dot`, confirming application-to-library edges only, and record the verification procedure in `specs/008-workflow-example-boundary/quickstart.md`
-- [ ] T040 [US3] Execute every scenario in `specs/008-workflow-example-boundary/quickstart.md` from clean build directories and resolve all boundary, registration, migration, and regression failures
+- [X] T036 [US3] Document the final source ownership inventory, target dependency direction, and compatibility impact in `specs/008-workflow-example-boundary/data-model.md` and `specs/008-workflow-example-boundary/contracts/library-boundary.md`
+- [X] T037 [US3] Document migration from moved implementation headers to application-owned targets or generic contracts in `customize_example/docs/WORKFLOW_BOUNDARY_MIGRATION.md`
+- [X] T038 [US3] Add boundary and migration checks to `tests/CMakeLists.txt` and the project CTest registration so they run in the example-enabled validation workflow
+- [X] T039 [US3] Generate and inspect `build/workflow-boundary-example/dependencies.dot`, confirming application-to-library edges only, and record the verification procedure in `specs/008-workflow-example-boundary/quickstart.md`
+- [X] T040 [US3] Execute every scenario in `specs/008-workflow-example-boundary/quickstart.md` from clean build directories and resolve all boundary, registration, migration, and regression failures
 
 **Checkpoint**: User Story 3 is independently complete when boundary checks catch reintroduction, generic registration is proven, and migration guidance is complete.
 
@@ -123,11 +123,11 @@ description: "Executable task list for moving workflow example sources out of Co
 
 **Purpose**: Final documentation, compatibility, and quality-gate verification across all stories.
 
-- [ ] T041 [P] Update `specs/008-workflow-example-boundary/research.md` with final target names, resolved ownership decisions, and rejected alternatives after implementation
-- [ ] T042 [P] Update `specs/008-workflow-example-boundary/quickstart.md` with actual example runtime target names and final build/test commands
-- [ ] T043 [P] Review public headers and generated protobuf target exports for accidental example-only exposure and record compatibility impact in `specs/008-workflow-example-boundary/plan.md`
-- [ ] T044 Run the full requested clean library-only and example-enabled CTest suites and record results against SC-001 through SC-006 in `specs/008-workflow-example-boundary/checklists/requirements.md`
-- [ ] T045 Review all changed CMake manifests and source ownership against `.specify/memory/constitution.md`, then update `specs/008-workflow-example-boundary/plan.md` with the final constitution re-check
+- [X] T041 [P] Update `specs/008-workflow-example-boundary/research.md` with final target names, resolved ownership decisions, and rejected alternatives after implementation
+- [X] T042 [P] Update `specs/008-workflow-example-boundary/quickstart.md` with actual example runtime target names and final build/test commands
+- [X] T043 [P] Review public headers and generated protobuf target exports for accidental example-only exposure and record compatibility impact in `specs/008-workflow-example-boundary/plan.md`
+- [X] T044 Run the full requested clean library-only and example-enabled CTest suites and record results against SC-001 through SC-006 in `specs/008-workflow-example-boundary/checklists/requirements.md`
+- [X] T045 Review all changed CMake manifests and source ownership against `.specify/memory/constitution.md`, then update `specs/008-workflow-example-boundary/plan.md` with the final constitution re-check
 
 ---
 

@@ -14,6 +14,7 @@
 
 #include "EditorFacade.h"
 #include "componentmapeditormanager.h"
+#include "../customize_example/src/WorkflowPipelineBridge.h"
 #include "services/ExportService.h"
 #include "extensions/providers/customizecomponenttypeprovider.h"
 #include "extensions/providers/customizeconnectionpolicyprovider.h"
@@ -170,6 +171,8 @@ private slots:
             engine.addImportPath(QStringLiteral(COMPONENT_MAP_EDITOR_IMPORT_DIR));
             engine.rootContext()->setContextProperty(QStringLiteral("editorFacade"), &facade);
             engine.rootContext()->setContextProperty(QStringLiteral("editorManager"), &manager);
+            WorkflowPipelineBridge pipelineBridge(&manager);
+            engine.rootContext()->setContextProperty(QStringLiteral("workflowPipelineBridge"), &pipelineBridge);
             engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"), QStringLiteral("{\"records\":[]}"));
             QQmlComponent component(&engine);
             component.loadUrl(QUrl::fromLocalFile(QStringLiteral(CME_CUSTOMIZE_QML_FILE)));

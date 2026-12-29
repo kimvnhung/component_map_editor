@@ -8,6 +8,7 @@
 #include <extensions/providers/customizeconnectionpolicyprovider.h>
 #include <extensions/providers/customizepropertyschemaprovider.h>
 #include <extensions/providers/customizevalidationprovider.h>
+#include "WorkflowPipelineBridge.h"
 
 #include <extensions/contracts/builders/ExtensionContractRegistryBuilder.h>
 #include <extensions/providers/customizeextensionpack.h>
@@ -98,6 +99,8 @@ int main(int argc, char* argv[])
     manager->setRuntimeAddress(qEnvironmentVariable("CME_RUNTIME_ADDRESS", "127.0.0.1:50051"));
 
     QQmlApplicationEngine engine;
+    WorkflowPipelineBridge pipelineBridge(manager.get());
+    engine.rootContext()->setContextProperty(QStringLiteral("workflowPipelineBridge"), &pipelineBridge);
     engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"),
                                               QString::fromUtf8(sampleRecordsFile.readAll()));
     engine.rootContext()->setContextProperty(QStringLiteral("sampleOrdersJson"),
