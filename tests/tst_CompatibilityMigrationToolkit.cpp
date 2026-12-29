@@ -10,7 +10,7 @@
 #include "extensions/contracts/IExecutionSemanticsProvider.h"
 #include "extensions/runtime/ExtensionCompatibilityChecker.h"
 #include "extensions/runtime/ExtensionManifestJson.h"
-#include "extensions/sample_pack/SampleExtensionPack.h"
+#include "../customize_example/src/extensions/sample_pack/SampleExtensionPack.h"
 
 namespace {
 

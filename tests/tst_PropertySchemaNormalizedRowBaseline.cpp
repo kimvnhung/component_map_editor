@@ -26,7 +26,7 @@
 #include "extensions/contracts/IPropertySchemaProvider.h"
 #include "extensions/runtime/GraphPropertySchemaProvider.h"
 #include "extensions/runtime/SchemaFieldDefinition.h"
-#include "extensions/sample_pack/SamplePropertySchemaProvider.h"
+#include "../customize_example/src/extensions/sample_pack/SamplePropertySchemaProvider.h"
 
 #include "customizepropertyschemaprovider.h"
 #include "property_schemas/connectionpropertyschemaprovider.h"

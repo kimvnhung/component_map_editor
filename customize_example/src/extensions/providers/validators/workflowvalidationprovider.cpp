@@ -46,6 +46,14 @@ bool WorkflowValidationProvider::validateGraph(const cme::GraphSnapshot &graphSn
     int startCount = 0;
     int stopCount  = 0;
     bool hasPipeline = false;
+    QSet<QString> orderTypes;
+    for (const QVariant &v : components) {
+        const QVariantMap component = v.toMap();
+        const QString type = component.value(QStringLiteral("type")).toString();
+        if (type.startsWith(QStringLiteral("order/")))
+            orderTypes.insert(type);
+    }
+    const bool hasOrderWorkflow = !orderTypes.isEmpty();
 
     for (const QVariant &v : components) {
         const QVariantMap component = v.toMap();
@@ -107,6 +115,38 @@ bool WorkflowValidationProvider::validateGraph(const cme::GraphSnapshot &graphSn
                                 QStringLiteral("Graph must contain exactly one stop component (found %1).").arg(stopCount),
                                 QStringLiteral("graph"),
                                 QString()));
+    }
+
+    if (hasOrderWorkflow) {
+        const QVariantList connections = snapshotMap.value(QStringLiteral("connections")).toList();
+        QHash<QString, QString> typeById;
+        for (const QVariant &value : components) {
+            const QVariantMap component = value.toMap();
+            typeById.insert(component.value(QStringLiteral("id")).toString(),
+                            component.value(QStringLiteral("type")).toString());
+        }
+
+        QSet<QString> requiredLoops;
+        for (const QVariant &value : connections) {
+            const QVariantMap connection = value.toMap();
+            const QString sourceType = typeById.value(connection.value(QStringLiteral("sourceId")).toString());
+            const QString targetType = typeById.value(connection.value(QStringLiteral("targetId")).toString());
+            const QString pair = sourceType + QStringLiteral("->") + targetType;
+            if (pair == QStringLiteral("order/inventory-check->order/inventory-recovery")
+                || pair == QStringLiteral("order/inventory-recovery->order/inventory-check"))
+                requiredLoops.insert(QStringLiteral("inventory"));
+            if (pair == QStringLiteral("order/delivery->order/delivery-retry")
+                || pair == QStringLiteral("order/delivery-retry->order/shipment"))
+                requiredLoops.insert(QStringLiteral("delivery"));
+        }
+        if (!requiredLoops.contains(QStringLiteral("inventory")))
+            issues.append(makeIssue(QStringLiteral("ORDER_LOOP_INVALID"), QStringLiteral("error"),
+                                    QStringLiteral("Inventory recovery loop must connect inventory-check and inventory-recovery."),
+                                    QStringLiteral("graph"), QString()));
+        if (!requiredLoops.contains(QStringLiteral("delivery")))
+            issues.append(makeIssue(QStringLiteral("ORDER_LOOP_INVALID"), QStringLiteral("error"),
+                                    QStringLiteral("Delivery retry loop must connect delivery and delivery-retry, then return to shipment."),
+                                    QStringLiteral("graph"), QString()));
     }
 
     bool hasErrorSeverity = false;

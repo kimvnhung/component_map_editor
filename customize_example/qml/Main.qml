@@ -27,7 +27,37 @@ ApplicationWindow {
     property bool coreConnected: editorManager ? editorManager.runtimeConnected : false
     property string corePipelineSummary: ""
     property var coreRecordSummary: ({ valid: [], rejected: [] })
+    property string orderStatus: ""
     property string packageStatus: ""
+
+    function loadOrderWorkflow() {
+        var snapshot = exporter.exportToJson(graph);
+        var identity = graph.title;
+        editorFacade.clearGraph();
+        if (!editorFacade.setGraphIdentity("Closed-Loop Order Fulfillment"))
+            return restoreSamplePipeline(snapshot, identity, "Could not set order workflow identity");
+        var intake = editorFacade.controller.createComponentWithId("order-intake", "order/intake", 40, 80);
+        var inventory = editorFacade.controller.createComponentWithId("order-inventory", "order/inventory-check", 250, 80);
+        var packing = editorFacade.controller.createComponentWithId("order-packing", "order/packing", 460, 80);
+        var shipment = editorFacade.controller.createComponentWithId("order-shipment", "order/shipment", 670, 80);
+        var delivery = editorFacade.controller.createComponentWithId("order-delivery", "order/delivery", 880, 80);
+        var output = editorFacade.controller.createComponentWithId("order-export", "order/export", 1090, 80);
+        var inventoryException = editorFacade.controller.createComponentWithId("order-inventory-exception", "order/inventory-recovery", 460, 300);
+        var deliveryRetry = editorFacade.controller.createComponentWithId("order-delivery-retry", "order/delivery-retry", 880, 300);
+        if (!intake || !inventory || !packing || !shipment || !delivery || !output || !inventoryException || !deliveryRetry)
+            return restoreSamplePipeline(snapshot, identity, "Could not create order workflow components");
+        var connections = [
+            [intake, inventory], [inventory, packing], [packing, shipment], [shipment, delivery], [delivery, output],
+            [inventory, inventoryException], [inventoryException, inventory], [delivery, deliveryRetry], [deliveryRetry, shipment]
+        ];
+        for (var i = 0; i < connections.length; ++i) {
+            if (!editorFacade.connectPorts(connections[i][0], connections[i][1]))
+                return restoreSamplePipeline(snapshot, identity, "Could not connect order workflow: " + editorFacade.controller.lastConnectionRejectionReason());
+        }
+        orderStatus = "Order workflow loaded; editor validation is advisory until Core accepts it";
+        statusLabel.text = orderStatus;
+        statusLabel.color = "#2e7d32";
+    }
 
     function loadSamplePipeline() {
         var snapshot = exporter.exportToJson(graph);
@@ -155,6 +185,13 @@ ApplicationWindow {
                 ToolTip.visible: hovered
                 ToolTip.text: "Replaces the current graph with the deterministic four-component pipeline"
                 onClicked: window.loadSamplePipeline()
+            }
+
+            ToolButton {
+                text: "Load Order Workflow"
+                ToolTip.visible: hovered
+                ToolTip.text: "Loads the closed-loop order fulfillment example"
+                onClicked: window.loadOrderWorkflow()
             }
 
             ToolButton {
@@ -329,6 +366,14 @@ ApplicationWindow {
                 Label {
                     text: window.coreConnected ? "Core connected" : "Core disconnected"
                     color: window.coreConnected ? "#2e7d32" : "#c62828"
+                }
+                Label {
+                    id: orderStatusLabel
+                    visible: window.orderStatus.length > 0
+                    text: window.orderStatus
+                    color: "#555"
+                    Layout.maximumWidth: 420
+                    elide: Text.ElideRight
                 }
                 Label {
                     id: statusLabel

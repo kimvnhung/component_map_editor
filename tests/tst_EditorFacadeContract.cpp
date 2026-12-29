@@ -2,7 +2,7 @@
 
 #include "EditorFacade.h"
 #include "models/ComponentModel.h"
-#include "extensions/sample_pack/SampleComponentTypeProvider.h"
+#include "../customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.h"
 
 class tst_EditorFacadeContract : public QObject
 {

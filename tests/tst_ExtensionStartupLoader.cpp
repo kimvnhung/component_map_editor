@@ -8,7 +8,7 @@
 
 #include "extensions/contracts/ExtensionContractRegistry.h"
 #include "extensions/runtime/ExtensionStartupLoader.h"
-#include "extensions/sample_pack/SampleExtensionPack.h"
+#include "../customize_example/src/extensions/sample_pack/SampleExtensionPack.h"
 
 namespace {
 

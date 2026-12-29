@@ -88,6 +88,11 @@ int main(int argc, char* argv[])
         qCritical() << "Failed to load included sample records:" << sampleRecordsFile.errorString();
         return -1;
     }
+    QFile sampleOrdersFile(QStringLiteral(CUSTOMIZE_SAMPLE_ORDERS_FILE));
+    if (!sampleOrdersFile.open(QIODevice::ReadOnly)) {
+        qCritical() << "Failed to load included sample orders:" << sampleOrdersFile.errorString();
+        return -1;
+    }
 
     facade.graph()->setId(QStringLiteral("included-records-sample-pipeline"));
     manager->setRuntimeAddress(qEnvironmentVariable("CME_RUNTIME_ADDRESS", "127.0.0.1:50051"));
@@ -95,6 +100,8 @@ int main(int argc, char* argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"),
                                               QString::fromUtf8(sampleRecordsFile.readAll()));
+    engine.rootContext()->setContextProperty(QStringLiteral("sampleOrdersJson"),
+                                              QString::fromUtf8(sampleOrdersFile.readAll()));
     engine.rootContext()->setContextProperty(QStringLiteral("editorFacade"), &facade);
     engine.rootContext()->setContextProperty(QStringLiteral("editorManager"), manager.get());
 

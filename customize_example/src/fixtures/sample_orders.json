@@ -1,0 +1,62 @@
+{
+  "dataset": "order-fulfillment-v1",
+  "deliveryRetryLimit": 2,
+  "orders": [
+    {
+      "orderId": "O-1001",
+      "destination": {
+        "recipient": "Ada Lovelace",
+        "street": "1 Analytical Engine Way",
+        "city": "London",
+        "postalCode": "EC1A 1BB",
+        "deliveryInstruction": "Leave with reception"
+      },
+      "items": [
+        { "productId": "SKU-BOOK-001", "quantity": 1, "available": true }
+      ],
+      "deliveryOutcome": "delivered"
+    },
+    {
+      "orderId": "O-1002",
+      "destination": {
+        "recipient": "Grace Hopper",
+        "street": "2 Compiler Street",
+        "city": "New York",
+        "postalCode": "10001",
+        "deliveryInstruction": "Call on arrival"
+      },
+      "items": [
+        { "productId": "SKU-CABLE-002", "quantity": 2, "available": false }
+      ],
+      "deliveryOutcome": "delivered"
+    },
+    {
+      "orderId": "O-1003",
+      "destination": {
+        "recipient": "Alan Turing",
+        "street": "3 Enigma Road",
+        "city": "Manchester",
+        "postalCode": "M1 1AA",
+        "deliveryInstruction": "Use side entrance"
+      },
+      "items": [
+        { "productId": "SKU-KEYBOARD-003", "quantity": 1, "available": true }
+      ],
+      "deliveryOutcome": "failed-first-attempt"
+    },
+    {
+      "orderId": "O-1004",
+      "destination": {
+        "recipient": "Katherine Johnson",
+        "street": "4 Orbit Avenue",
+        "city": "Washington",
+        "postalCode": "20001",
+        "deliveryInstruction": "Unknown address"
+      },
+      "items": [
+        { "productId": "SKU-NOTEBOOK-004", "quantity": 1, "available": true }
+      ],
+      "deliveryOutcome": "failed-always"
+    }
+  ]
+}

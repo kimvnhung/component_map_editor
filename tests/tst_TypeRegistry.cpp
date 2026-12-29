@@ -3,8 +3,8 @@
 #include "extensions/contracts/ExtensionApiVersion.h"
 #include "extensions/contracts/ExtensionContractRegistry.h"
 #include "extensions/runtime/TypeRegistry.h"
-#include "extensions/sample_pack/SampleComponentTypeProvider.h"
-#include "extensions/sample_pack/SampleConnectionPolicyProvider.h"
+#include "../customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.h"
+#include "../customize_example/src/extensions/sample_pack/SampleConnectionPolicyProvider.h"
 
 class StubComponentTypeProvider : public IComponentTypeProvider
 {

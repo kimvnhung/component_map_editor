@@ -32,6 +32,7 @@ qt_add_executable(tst_CustomizeExampleAuthoring
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/workflowpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/systempropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/connectionpropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/orderpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizevalidationprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/validators/workflowvalidationprovider.cpp
     ${CMAKE_SOURCE_DIR}/component_map_editor/services/DeploymentGraphExporter.cpp
@@ -58,6 +59,22 @@ target_include_directories(tst_CustomizeExampleAuthoring
 add_test(
     NAME tst_CustomizeExampleAuthoring
     COMMAND tst_CustomizeExampleAuthoring
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+qt_add_executable(tst_OrderFulfillmentRuntime
+    tst_OrderFulfillmentRuntime.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/src/OrderFulfillmentExtension.cpp
+)
+target_link_libraries(tst_OrderFulfillmentRuntime PRIVATE Qt6::Test cme_runtime_core cme_example_proto)
+target_include_directories(tst_OrderFulfillmentRuntime PRIVATE
+    ${CMAKE_BINARY_DIR}/proto
+    ${CMAKE_SOURCE_DIR}/customize_example/runtime/extensions/include
+    ${CMAKE_SOURCE_DIR}/component_map_runtime/include
+)
+add_test(
+    NAME tst_OrderFulfillmentRuntime
+    COMMAND tst_OrderFulfillmentRuntime
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
@@ -216,11 +233,27 @@ target_link_libraries(tst_ExtensionContractRegistry
     PRIVATE
         Qt6::Test
         cme_editor_ui_module
+        cme_proto
+)
+
+target_sources(tst_ExtensionContractRegistry PRIVATE
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleActionProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleConnectionPolicyProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleExecutionSemanticsProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleExtensionPack.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SamplePropertySchemaProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowConnectionValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowStructureValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowTopologyValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowValidationProvider.cpp
 )
 
 target_include_directories(tst_ExtensionContractRegistry
     PRIVATE
         ${CMAKE_SOURCE_DIR}/component_map_editor
+        ${CMAKE_SOURCE_DIR}/customize_example/src
 )
 
 add_test(
@@ -239,9 +272,24 @@ target_link_libraries(tst_ExtensionStartupLoader
         cme_editor_ui_module
 )
 
+target_sources(tst_ExtensionStartupLoader PRIVATE
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleActionProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleComponentTypeProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleConnectionPolicyProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleExecutionSemanticsProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleExtensionPack.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SamplePropertySchemaProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/SampleValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowConnectionValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowStructureValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowTopologyValidationProvider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/sample_pack/built_in_validation_providers/WorkflowValidationProvider.cpp
+)
+
 target_include_directories(tst_ExtensionStartupLoader
     PRIVATE
         ${CMAKE_SOURCE_DIR}/component_map_editor
+        ${CMAKE_SOURCE_DIR}/customize_example/src
 )
 
 add_test(
@@ -590,6 +638,7 @@ qt_add_executable(tst_PropertySchemaNormalizedRowBaseline
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/customizepropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/pipelinepropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/connectionpropertyschemaprovider.cpp
+    ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/orderpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/controlpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/mathpropertyschemaprovider.cpp
     ${CMAKE_SOURCE_DIR}/customize_example/src/extensions/providers/property_schemas/startstoppropertyschemaprovider.cpp

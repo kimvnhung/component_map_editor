@@ -30,6 +30,14 @@ public:
     static constexpr const char *TypePipelineTransform = "pipeline/transform";
     static constexpr const char *TypePipelineValidate = "pipeline/validate";
     static constexpr const char *TypePipelineExport = "pipeline/export";
+    static constexpr const char *TypeOrderIntake = "order/intake";
+    static constexpr const char *TypeOrderInventoryCheck = "order/inventory-check";
+    static constexpr const char *TypeOrderPacking = "order/packing";
+    static constexpr const char *TypeOrderShipment = "order/shipment";
+    static constexpr const char *TypeOrderDelivery = "order/delivery";
+    static constexpr const char *TypeOrderInventoryRecovery = "order/inventory-recovery";
+    static constexpr const char *TypeOrderDeliveryRetry = "order/delivery-retry";
+    static constexpr const char *TypeOrderExport = "order/export";
 
     QString      providerId() const override;
     QStringList  componentTypeIds() const override;

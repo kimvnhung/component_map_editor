@@ -7,6 +7,7 @@
 #include "property_schemas/startstoppropertyschemaprovider.h"
 #include "property_schemas/systempropertyschemaprovider.h"
 #include "property_schemas/workflowpropertyschemaprovider.h"
+#include "property_schemas/orderpropertyschemaprovider.h"
 
 CustomizePropertySchemaProvider::CustomizePropertySchemaProvider()
 {
@@ -17,6 +18,7 @@ CustomizePropertySchemaProvider::CustomizePropertySchemaProvider()
     m_subProviders.emplace_back(std::make_unique<WorkflowPropertySchemaProvider>());
     m_subProviders.emplace_back(std::make_unique<SystemPropertySchemaProvider>());
     m_subProviders.emplace_back(std::make_unique<ConnectionPropertySchemaProvider>());
+    m_subProviders.emplace_back(std::make_unique<OrderPropertySchemaProvider>());
 }
 
 QString CustomizePropertySchemaProvider::providerId() const

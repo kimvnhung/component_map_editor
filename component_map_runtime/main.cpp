@@ -4,8 +4,6 @@
 #include <QStandardPaths>
 
 #include "component_map_runtime/RuntimeGrpcServer.h"
-#include "component_map_runtime/BuiltinFactoryExtension.h"
-#include "component_map_runtime/RecordPipelineExtension.h"
 #include "component_map_runtime/ComponentCatalog.h"
 #include "component_map_runtime/ComponentDiscoveryTypes.h"
 
@@ -34,16 +32,6 @@ int main(int argc, char *argv[])
     cme::runtime::RuntimeHandlerRegistry registry;
     cme::runtime::ComponentCatalog catalog;
     QString error;
-    if (!registry.registerExtension(cme::runtime::makeBuiltinFactoryExtension(), &error))
-    {
-        qCritical().noquote() << error;
-        return 1;
-    }
-    if (!registry.registerExtension(cme::runtime::makeRecordPipelineExtension(), &error))
-    {
-        qCritical().noquote() << error;
-        return 1;
-    }
     for (const auto &componentType : registry.componentTypes())
     {
         const auto componentDescriptor = registry.descriptor(componentType);

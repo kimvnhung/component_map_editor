@@ -2,7 +2,7 @@
 
 #include <QJsonDocument>
 
-#include "extensions/sample_pack/SampleValidationProvider.h"
+#include "../customize_example/src/extensions/sample_pack/SampleValidationProvider.h"
 #include "ExportService.h"
 #include "ValidationService.h"
 

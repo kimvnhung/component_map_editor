@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package cme.order.v1;
+
+message DeliveryAddress {
+  string recipient = 1;
+  string street = 2;
+  string city = 3;
+  string postal_code = 4;
+  string delivery_instruction = 5;
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  RECEIVED = 1;
+  VALIDATED = 2;
+  INVENTORY_RESERVED = 3;
+  INVENTORY_EXCEPTION = 4;
+  PACKED = 5;
+  SHIPPED = 6;
+  DELIVERY_EXCEPTION = 7;
+  DELIVERED = 8;
+  DELIVERY_FAILED_TERMINAL = 9;
+  INVALID = 10;
+}
+
+enum AvailabilityStatus {
+  AVAILABILITY_UNSPECIFIED = 0;
+  AVAILABLE = 1;
+  UNAVAILABLE = 2;
+  RESERVED = 3;
+}
+
+message OrderItem {
+  string product_id = 1;
+  uint32 quantity = 2;
+  AvailabilityStatus availability = 3;
+  uint32 reserved_quantity = 4;
+}
+
+message TransitionRecord {
+  OrderStatus from_status = 1;
+  OrderStatus to_status = 2;
+  string reason = 3;
+  uint32 attempt = 4;
+}
+
+message CustomerOrder {
+  string order_id = 1;
+  DeliveryAddress destination = 2;
+  repeated OrderItem items = 3;
+  OrderStatus status = 4;
+  uint32 retry_count = 5;
+  string last_error = 6;
+  repeated TransitionRecord history = 7;
+  uint32 schema_version = 8;
+}
+
+message OrderBatch {
+  uint32 schema_version = 1;
+  repeated CustomerOrder orders = 2;
+}

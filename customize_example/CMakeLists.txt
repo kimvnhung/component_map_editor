@@ -63,7 +63,7 @@ file(GLOB_RECURSE SOURCE_FILES ${CMAKE_CURRENT_SOURCE_DIR}/src/
 )
 
 # Execution semantics providers belong to the runtime/simulator boundary.
-list(FILTER SOURCE_FILES EXCLUDE REGEX ".*(ExecutionSemanticsProvider|customizeexecutionsanticsprovider|customizeextensionpack).*\\.(cpp|h)$")
+list(FILTER SOURCE_FILES EXCLUDE REGEX ".*(ExecutionSemanticsProvider|customizeexecutionsanticsprovider|customizeextensionpack|runtime/|providers/validators/workflowvalidationprovider|sample_pack).*\\.(cpp|h)$")
 # Runtime execution handlers are registered by the runtime extension boundary.
 # The example app owns authoring providers and UI, not execution state.
 
@@ -77,6 +77,12 @@ qt_add_qml_module(customize_example_app
         ${SOURCE_FILES}
         src/extensions/providers/customizeextensionpack.cpp
         src/extensions/providers/customizeextensionpack.h
+        src/extensions/providers/validators/workflowvalidationprovider.cpp
+        src/extensions/providers/validators/workflowvalidationprovider.h
+        src/extensions/sample_pack/SampleExecutionSemanticsProvider.cpp
+        src/extensions/sample_pack/SampleExecutionSemanticsProvider.h
+        src/extensions/providers/property_schemas/orderpropertyschemaprovider.cpp
+        src/extensions/providers/property_schemas/orderpropertyschemaprovider.h
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
@@ -95,6 +101,7 @@ target_link_libraries(customize_example_app
         Qt6::Core
         Qt6::Quick
         cme_editor_ui_module
+        cme_example_proto
 )
 
 target_include_directories(customize_example_app
@@ -105,6 +112,7 @@ target_include_directories(customize_example_app
 target_compile_definitions(customize_example_app
     PRIVATE
         CUSTOMIZE_SAMPLE_RECORDS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/src/fixtures/sample_records.json"
+        CUSTOMIZE_SAMPLE_ORDERS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/src/fixtures/sample_orders.json"
         LOG_TAG="CMECustomizeExample"
         EXAMPLE_EXTENSION_MANIFEST_DIR="${EXAMPLE_EXTENSION_MANIFEST_DIR}"
         EXAMPLE_EXTENSION_RULE_FILE="${EXAMPLE_EXTENSION_RULE_FILE}"

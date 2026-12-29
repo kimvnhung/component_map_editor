@@ -280,7 +280,11 @@ QStringList CustomizeComponentTypeProvider::componentTypeIds() const
 {
     QStringList ids = cme::runtime::templates::ComponentTypeTemplateAdapter::componentTypeIds(templateBundle());
     ids.append({QString::fromLatin1(TypePipelineIngest), QString::fromLatin1(TypePipelineTransform),
-                QString::fromLatin1(TypePipelineValidate), QString::fromLatin1(TypePipelineExport)});
+                QString::fromLatin1(TypePipelineValidate), QString::fromLatin1(TypePipelineExport),
+                QString::fromLatin1(TypeOrderIntake), QString::fromLatin1(TypeOrderInventoryCheck),
+                QString::fromLatin1(TypeOrderPacking), QString::fromLatin1(TypeOrderShipment),
+                QString::fromLatin1(TypeOrderDelivery), QString::fromLatin1(TypeOrderInventoryRecovery),
+                QString::fromLatin1(TypeOrderDeliveryRetry), QString::fromLatin1(TypeOrderExport)});
     return ids;
 }
 
@@ -288,6 +292,28 @@ QVariantMap CustomizeComponentTypeProvider::componentTypeDescriptor(const QStrin
 {
     QVariantMap descriptor = cme::runtime::templates::ComponentTypeTemplateAdapter::componentTypeDescriptor(
                templateBundle(), componentTypeId);
+    if (componentTypeId.startsWith(QStringLiteral("order/"))) {
+        const QString payloadType = QStringLiteral("cme.order.v1.OrderBatch");
+        const QString inputId = QStringLiteral("orders-in");
+        descriptor.insert(QStringLiteral("identity"), componentTypeId);
+        descriptor.insert(QStringLiteral("version"), QStringLiteral("1.0.0"));
+        descriptor.insert(QStringLiteral("contractVersion"), QStringLiteral("1.0.0"));
+        QVariantList ports;
+        if (componentTypeId != QStringLiteral("order/intake"))
+            ports.append(QVariantMap{{QStringLiteral("id"), inputId}, {QStringLiteral("direction"), QStringLiteral("input")},
+                                     {QStringLiteral("messageType"), payloadType}, {QStringLiteral("required"), true}});
+        const QStringList outputKeys = (componentTypeId == QStringLiteral("order/inventory-check")
+                                        || componentTypeId == QStringLiteral("order/delivery"))
+            ? QStringList{QStringLiteral("orders"), QStringLiteral("exceptions")}
+            : (componentTypeId == QStringLiteral("order/export")
+               ? QStringList{QStringLiteral("delivered"), QStringLiteral("exceptions")}
+               : QStringList{QStringLiteral("orders")});
+        for (const auto &key : outputKeys)
+            ports.append(QVariantMap{{QStringLiteral("id"), key}, {QStringLiteral("direction"), QStringLiteral("output")},
+                                     {QStringLiteral("messageType"), payloadType}, {QStringLiteral("required"), false}});
+        descriptor.insert(QStringLiteral("ports"), ports);
+        return descriptor;
+    }
     if (componentTypeId.startsWith(QStringLiteral("pipeline/"))) {
         const QString payloadType = QStringLiteral("cme.pipeline.v1.RecordBatch");
         const QString inputId = QStringLiteral("records-in");

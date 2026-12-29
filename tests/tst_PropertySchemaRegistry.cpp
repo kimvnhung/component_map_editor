@@ -5,7 +5,7 @@
 #include "extensions/contracts/IPropertySchemaProvider.h"
 #include "extensions/runtime/PropertySchemaRegistry.h"
 #include "extensions/runtime/SchemaFieldDefinition.h"
-#include "extensions/sample_pack/SampleExtensionPack.h"
+#include "../customize_example/src/extensions/sample_pack/SampleExtensionPack.h"
 
 class InvalidPropertySchemaProvider : public IPropertySchemaProvider
 {

@@ -56,17 +56,6 @@ set(COMPONENT_MAP_EDITOR_HEADERS
     extensions/runtime/templates/PropertySchemaTemplateAdapter.h
     extensions/runtime/templates/TemplateProtoHelpers.h
     extensions/runtime/templates/customizeexecutioncommon.h
-    extensions/sample_pack/SampleActionProvider.h
-    extensions/sample_pack/SampleComponentTypeProvider.h
-    extensions/sample_pack/SampleConnectionPolicyProvider.h
-    extensions/sample_pack/SampleExecutionSemanticsProvider.h
-    extensions/sample_pack/SampleExtensionPack.h
-    extensions/sample_pack/SamplePropertySchemaProvider.h
-    extensions/sample_pack/SampleValidationProvider.h
-    extensions/sample_pack/built_in_validation_providers/WorkflowConnectionValidationProvider.h
-    extensions/sample_pack/built_in_validation_providers/WorkflowStructureValidationProvider.h
-    extensions/sample_pack/built_in_validation_providers/WorkflowTopologyValidationProvider.h
-    extensions/sample_pack/built_in_validation_providers/WorkflowValidationProvider.h
     models/ComponentModel.h
     models/ConnectionModel.h
     models/GraphModel.h
@@ -135,17 +124,6 @@ set(COMPONENT_MAP_EDITOR_SOURCES
     extensions/runtime/templates/PropertySchemaTemplateAdapter.cpp
     extensions/runtime/templates/TemplateProtoHelpers.cpp
     extensions/runtime/templates/customizeexecutioncommon.cpp
-    extensions/sample_pack/SampleActionProvider.cpp
-    extensions/sample_pack/SampleComponentTypeProvider.cpp
-    extensions/sample_pack/SampleConnectionPolicyProvider.cpp
-    extensions/sample_pack/SampleExecutionSemanticsProvider.cpp
-    extensions/sample_pack/SampleExtensionPack.cpp
-    extensions/sample_pack/SamplePropertySchemaProvider.cpp
-    extensions/sample_pack/SampleValidationProvider.cpp
-    extensions/sample_pack/built_in_validation_providers/WorkflowConnectionValidationProvider.cpp
-    extensions/sample_pack/built_in_validation_providers/WorkflowStructureValidationProvider.cpp
-    extensions/sample_pack/built_in_validation_providers/WorkflowTopologyValidationProvider.cpp
-    extensions/sample_pack/built_in_validation_providers/WorkflowValidationProvider.cpp
     models/ComponentModel.cpp
     models/ConnectionModel.cpp
     models/GraphModel.cpp

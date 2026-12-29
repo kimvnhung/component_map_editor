@@ -49,6 +49,9 @@ add_subdirectory(component_map_editor)
 
 if(CME_BUILD_EXAMPLES)
     add_subdirectory(customize_example)
+    if(CME_BUILD_RUNTIME)
+        add_subdirectory(customize_example/runtime)
+    endif()
 endif()
 
 if(CME_BUILD_TESTS)
