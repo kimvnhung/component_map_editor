@@ -77,6 +77,7 @@ void DeploymentGraphExporterTests::exportsComponentsRoutesAndProperties()
     QCOMPARE(QString::fromStdString(deployment.routes(0).target_port_id()), QStringLiteral("in"));
     QCOMPARE(QString::fromStdString(deployment.routes(0).message_type()), QStringLiteral("orders.created"));
     QVERIFY(deployment.routes(0).enabled());
+    QCOMPARE(deployment.routes(0).delivery_mode(), cme::runtime::v1::DELIVERY_MODE_AT_MOST_ONCE);
 }
 
 void DeploymentGraphExporterTests::editorLocalDescriptorIdentityIsNotSentAsRuntimeCatalogIdentity()

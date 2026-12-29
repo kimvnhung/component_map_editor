@@ -4,8 +4,16 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QUrl>
+#include <pipeline_record.pb.h>
+#include <grpcpp/grpcpp.h>
+#include <query.grpc.pb.h>
 
 #include "EditorFacade.h"
+#include "componentmapeditormanager.h"
 #include "services/ExportService.h"
 #include "extensions/providers/customizecomponenttypeprovider.h"
 #include "extensions/providers/customizeconnectionpolicyprovider.h"
@@ -25,9 +33,161 @@ private slots:
         const QString source = QString::fromUtf8(qml.readAll());
         QVERIFY(source.contains(QStringLiteral("Resolve Package")));
         QVERIFY(source.contains(QStringLiteral("resolveGraphComponentPackages(")));
+        QVERIFY(source.contains(QStringLiteral("editorManager.runtimeStatus !== \"stopped\" && !editorManager.stopRuntime()")));
+        QVERIFY(source.contains(QStringLiteral("if (!editorManager.refreshRuntimeStatus())")));
+        QVERIFY(source.contains(QStringLiteral("Core status refresh failed:")));
+        QVERIFY(source.contains(QStringLiteral("Core could not stop before deployment:")));
         QVERIFY(source.contains(QStringLiteral("Package resolution failed:")));
         QVERIFY(source.contains(QStringLiteral("New package versions published:")));
         QVERIFY(source.contains(QStringLiteral("window.packageStatus")));
+    }
+
+    void mainQmlLoadsAndShowsDisconnectedSummary()
+    {
+        ComponentMapEditorFacade facade;
+        CustomizeComponentTypeProvider types;
+        CustomizeConnectionPolicyProvider policies;
+        CustomizePropertySchemaProvider schemas;
+        CustomizeValidationProvider validation;
+        QString error;
+        QVERIFY2(facade.registerComponentType(&types, &error), qPrintable(error));
+        QVERIFY2(facade.registerConnectionPolicy(&policies, &error), qPrintable(error));
+        QVERIFY2(facade.registerPropertySchemaProvider(&schemas, &error), qPrintable(error));
+        QVERIFY2(facade.registerValidationProvider(&validation, &error), qPrintable(error));
+        ComponentMapEditorManager manager;
+        manager.setRuntimeAddress(QStringLiteral("127.0.0.1:1"));
+
+        QQmlEngine engine;
+        engine.addImportPath(QStringLiteral(COMPONENT_MAP_EDITOR_IMPORT_DIR));
+        engine.rootContext()->setContextProperty(QStringLiteral("editorFacade"), &facade);
+        engine.rootContext()->setContextProperty(QStringLiteral("editorManager"), &manager);
+        engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"), QStringLiteral("{\"records\":[]}"));
+        QQmlComponent component(&engine);
+        component.loadUrl(QUrl::fromLocalFile(QStringLiteral(CME_CUSTOMIZE_QML_FILE)));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QObject *root = component.create();
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(root, "refreshCorePipelineSummary"));
+        QVERIFY(QMetaObject::invokeMethod(root, "loadSamplePipeline"));
+        QCOMPARE(facade.graph()->componentCount(), 5);
+        QCOMPARE(facade.graph()->connectionCount(), 4);
+        QVERIFY(QMetaObject::invokeMethod(root, "refreshCorePipelineSummary"));
+        QCOMPARE(root->property("corePipelineSummary").toString(),
+                 QStringLiteral("Core disconnected; no authoritative pipeline result"));
+        const QVariantMap records = root->property("coreRecordSummary").toMap();
+        QVERIFY(records.value(QStringLiteral("valid")).toList().isEmpty());
+        QVERIFY(records.value(QStringLiteral("rejected")).toList().isEmpty());
+        delete root;
+    }
+
+    void mainQmlShowsConnectedCoreSummary()
+    {
+        class Query final : public cme::runtime::v1::RuntimeQuery::Service {
+        public:
+            grpc::Status GetComponentStatus(grpc::ServerContext *,
+                    const cme::runtime::v1::ComponentStatusRequest *request,
+                    cme::runtime::v1::ComponentStatusResponse *response) override
+            {
+                response->set_found(true);
+                response->set_component_id(request->component_id());
+                cme::pipeline::v1::RecordBatch batch;
+                batch.set_schema_version(1);
+                auto *record = batch.add_records();
+                record->set_record_id(request->component_id() == "sample-export" ? "valid-ui" : "reject-ui");
+                record->set_name(request->component_id() == "sample-export" ? "Ada" : "Negative");
+                record->set_amount(request->component_id() == "sample-export" ? 10.0 : -1.0);
+                record->set_active(true);
+                if (request->component_id() != "sample-export") {
+                    record->set_rejected(true);
+                    record->set_rejection_reason("negative_amount");
+                }
+                std::string bytes;
+                batch.SerializeToString(&bytes);
+                response->set_state(bytes);
+                return grpc::Status::OK;
+            }
+        } query;
+        class Control final : public cme::runtime::v1::RuntimeControl::Service {
+        public:
+            grpc::Status GetRuntimeStatus(grpc::ServerContext *,
+                    const cme::runtime::v1::RuntimeStatusRequest *,
+                    cme::runtime::v1::RuntimeStatusResponse *response) override
+            {
+                response->set_success(true);
+                response->set_runtime_id("main-qml-test");
+                response->set_protocol_version("1.0");
+                response->set_status(cme::runtime::v1::RUNTIME_STATUS_RUNNING);
+                return grpc::Status::OK;
+            }
+
+            grpc::Status StartRuntime(grpc::ServerContext *,
+                    const cme::runtime::v1::EmptyRequest *,
+                    cme::runtime::v1::ControlResponse *response) override
+            {
+                response->set_success(true);
+                response->set_status(cme::runtime::v1::RUNTIME_STATUS_RUNNING);
+                return grpc::Status::OK;
+            }
+
+            grpc::Status StopRuntime(grpc::ServerContext *,
+                    const cme::runtime::v1::EmptyRequest *,
+                    cme::runtime::v1::ControlResponse *response) override
+            {
+                response->set_success(true);
+                response->set_status(cme::runtime::v1::RUNTIME_STATUS_STOPPED);
+                return grpc::Status::OK;
+            }
+
+            grpc::Status DeployGraph(grpc::ServerContext *,
+                    const cme::runtime::v1::DeployGraphRequest *,
+                    cme::runtime::v1::ControlResponse *response) override
+            {
+                response->set_success(true);
+                return grpc::Status::OK;
+            }
+
+            grpc::Status ActivateGraph(grpc::ServerContext *,
+                    const cme::runtime::v1::ActivateGraphRequest *,
+                    cme::runtime::v1::ControlResponse *response) override
+            {
+                response->set_success(true);
+                return grpc::Status::OK;
+            }
+        } control;
+        grpc::ServerBuilder builder;
+        int port = 0;
+        builder.AddListeningPort("127.0.0.1:0", grpc::InsecureServerCredentials(), &port);
+        builder.RegisterService(&query);
+        builder.RegisterService(&control);
+        auto server = builder.BuildAndStart();
+        QVERIFY(server != nullptr);
+        {
+            ComponentMapEditorFacade facade;
+            ComponentMapEditorManager manager;
+            manager.runtimeClient()->setTimeoutMs(500);
+            manager.setRuntimeAddress(QStringLiteral("127.0.0.1:%1").arg(port));
+            QQmlEngine engine;
+            engine.addImportPath(QStringLiteral(COMPONENT_MAP_EDITOR_IMPORT_DIR));
+            engine.rootContext()->setContextProperty(QStringLiteral("editorFacade"), &facade);
+            engine.rootContext()->setContextProperty(QStringLiteral("editorManager"), &manager);
+            engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"), QStringLiteral("{\"records\":[]}"));
+            QQmlComponent component(&engine);
+            component.loadUrl(QUrl::fromLocalFile(QStringLiteral(CME_CUSTOMIZE_QML_FILE)));
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QObject *root = component.create();
+            QVERIFY2(root, qPrintable(component.errorString()));
+            QVERIFY(manager.refreshRuntimeStatus());
+            QTRY_VERIFY(manager.runtimeConnected());
+            root->setProperty("coreConnected", true);
+            QVERIFY(QMetaObject::invokeMethod(root, "refreshCorePipelineSummary"));
+            QCOMPARE(root->property("corePipelineSummary").toString(),
+                     QStringLiteral("Core accepted 1 record(s) and rejected 1 record(s). Editor validation is separate."));
+            const QVariantMap records = root->property("coreRecordSummary").toMap();
+            QCOMPARE(records.value(QStringLiteral("valid")).toList().size(), 1);
+            QCOMPARE(records.value(QStringLiteral("rejected")).toList().size(), 1);
+            delete root;
+        }
+        server->Shutdown();
     }
 
     void deployValidatesFixtureBeforeCallingCore()
@@ -36,7 +196,12 @@ private slots:
         QVERIFY2(qml.open(QIODevice::ReadOnly), qPrintable(qml.errorString()));
         const QString source = QString::fromUtf8(qml.readAll());
         const int parse = source.indexOf("fixture = JSON.parse(sampleRecordsJson)");
-        const int deploy = source.indexOf("editorManager.deployAndActivate(graph, graphVersionField.text)");
+        const int refreshStatus = source.indexOf("if (!editorManager.refreshRuntimeStatus())", parse);
+        const int stopBeforeDeploy = source.indexOf("editorManager.runtimeStatus !== \"stopped\" && !editorManager.stopRuntime()", refreshStatus);
+        const int deploy = source.indexOf("editorManager.deployAndActivate(graph, graphVersionField.text)", stopBeforeDeploy);
+        QVERIFY(refreshStatus > parse);
+        QVERIFY(stopBeforeDeploy > refreshStatus);
+        QVERIFY(deploy > stopBeforeDeploy);
         QVERIFY(parse >= 0);
         QVERIFY(deploy > parse);
     }
@@ -187,9 +352,12 @@ private slots:
         QCOMPARE(deployment.routes_size(), 4);
         QCOMPARE(QString::fromStdString(deployment.routes(2).output_key()), QStringLiteral("records"));
         QCOMPARE(QString::fromStdString(deployment.routes(3).output_key()), QStringLiteral("rejects"));
+        QCOMPARE(QString::fromStdString(deployment.routes(0).source_port_id()), QStringLiteral("output"));
+        QCOMPARE(QString::fromStdString(deployment.routes(0).target_port_id()), QStringLiteral("input"));
+        QCOMPARE(deployment.routes(0).delivery_mode(), cme::runtime::v1::DELIVERY_MODE_AT_MOST_ONCE);
         QVERIFY(deployment.components(0).component_identity().empty());
         QCOMPARE(deployment.components(0).ports_size(), 1);
-        QCOMPARE(QString::fromStdString(deployment.components(0).ports(0).port_id()), QStringLiteral("records-out"));
+        QCOMPARE(QString::fromStdString(deployment.components(0).ports(0).port_id()), QStringLiteral("output"));
     }
 
     void pipelineConfigurationAndValidationAreFacadeVisible()

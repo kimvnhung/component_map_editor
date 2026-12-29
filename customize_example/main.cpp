@@ -90,7 +90,7 @@ int main(int argc, char* argv[])
     }
 
     facade.graph()->setId(QStringLiteral("included-records-sample-pipeline"));
-    manager->setRuntimeAddress(QStringLiteral("127.0.0.1:50051"));
+    manager->setRuntimeAddress(qEnvironmentVariable("CME_RUNTIME_ADDRESS", "127.0.0.1:50051"));
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("sampleRecordsJson"),

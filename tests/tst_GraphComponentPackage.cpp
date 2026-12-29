@@ -1,5 +1,7 @@
 #include <QtTest>
 #include <QTemporaryDir>
+#include <pipeline_record.pb.h>
+#include <QJsonArray>
 
 #include "EditorFacade.h"
 #include "componentmapeditormanager.h"
@@ -298,6 +300,9 @@ private slots:
         QTest::qWait(20);
         QVERIFY(!manager.refreshRuntimeCatalog());
         QVERIFY(!manager.runtimeLastError().isEmpty());
+        QVERIFY(manager.runtimePipelineRecordSummary(QStringLiteral("sample-export"),
+                                                    QStringLiteral("sample-reject-export")).isEmpty());
+        QVERIFY(!manager.runtimeLastError().isEmpty());
         QVERIFY(!manager.startRuntime());
         QVERIFY(!manager.runtimeLastError().isEmpty());
 
@@ -311,6 +316,58 @@ private slots:
         QVERIFY(!route.isEmpty());
         QVERIFY(facade.setConnectionOutputKey(route, QStringLiteral("rejects")));
         QVERIFY(!manager.deployAndActivate(facade.graph(), QStringLiteral("invalid-output-key")));
+    }
+
+    void managerRuntimeAcceptanceReadsCorePipelineSummary()
+    {
+        class Query final : public cme::runtime::v1::RuntimeQuery::Service {
+        public:
+            grpc::Status GetComponentStatus(grpc::ServerContext *,
+                    const cme::runtime::v1::ComponentStatusRequest *request,
+                    cme::runtime::v1::ComponentStatusResponse *response) override
+            {
+                response->set_found(true);
+                response->set_component_id(request->component_id());
+                response->set_component_type("pipeline/export");
+                cme::pipeline::v1::RecordBatch batch;
+                batch.set_schema_version(1);
+                auto *record = batch.add_records();
+                record->set_record_id(request->component_id() == "sample-export" ? "valid-1" : "reject-1");
+                record->set_name(request->component_id() == "sample-export" ? "Ada Lovelace" : "Negative");
+                record->set_amount(request->component_id() == "sample-export" ? 42.5 : -1.0);
+                record->set_active(true);
+                if (request->component_id() != "sample-export") {
+                    record->set_rejected(true);
+                    record->set_rejection_reason("negative_amount");
+                }
+                std::string bytes;
+                batch.SerializeToString(&bytes);
+                response->set_state(bytes);
+                return grpc::Status::OK;
+            }
+        } query;
+        grpc::ServerBuilder builder;
+        int port = 0;
+        builder.AddListeningPort("127.0.0.1:0", grpc::InsecureServerCredentials(), &port);
+        builder.RegisterService(&query);
+        auto server = builder.BuildAndStart();
+        QVERIFY(server != nullptr);
+        {
+            ComponentMapEditorManager manager;
+            manager.runtimeClient()->setTimeoutMs(500);
+            manager.setRuntimeAddress(QStringLiteral("127.0.0.1:%1").arg(port));
+            const QVariantMap summary = manager.runtimePipelineRecordSummary(
+                QStringLiteral("sample-export"), QStringLiteral("sample-reject-export"));
+            QCOMPARE(summary.value(QStringLiteral("valid")).toList().size(), 1);
+            QCOMPARE(summary.value(QStringLiteral("rejected")).toList().size(), 1);
+            const QVariantMap valid = summary.value(QStringLiteral("valid")).toList().first().toMap();
+            QCOMPARE(valid.value(QStringLiteral("recordId")).toString(), QStringLiteral("valid-1"));
+            QCOMPARE(valid.value(QStringLiteral("name")).toString(), QStringLiteral("Ada Lovelace"));
+            const QVariantMap rejected = summary.value(QStringLiteral("rejected")).toList().first().toMap();
+            QVERIFY(rejected.value(QStringLiteral("rejected")).toBool());
+            QCOMPARE(rejected.value(QStringLiteral("reason")).toString(), QStringLiteral("negative_amount"));
+        }
+        server->Shutdown();
     }
 
     void resolverReportsMissingDependenciesAndCycles()

@@ -1,6 +1,8 @@
 #include <QtTest>
 
+#include <atomic>
 #include <memory>
+#include <thread>
 
 #include "pipeline_record.pb.h"
 #include "component_map_runtime/RecordPipelineExtension.h"
@@ -126,6 +128,7 @@ private slots:
     void idempotencyDuplicateAndConflict();
     void actorsProcessFifoIndependently();
     void backgroundRuntimeProcessesWithoutProcessAll();
+    void componentStateStoreSupportsConcurrentReadsAndWrites();
     void stoppedRuntimeRejectsNewEvents();
     void recordPipelineRoutesValidatedAndRejectedBatches();
     void deploymentRejectsPipelineRoutePayloadMismatch();
@@ -198,6 +201,8 @@ void tst_RuntimeCorePhase3::recordPipelineRoutesValidatedAndRejectedBatches()
     }
     QVERIFY2(fixture.deployment.activate().valid(), "Pipeline graph should activate.");
     QVERIFY2(fixture.engine.start(&error), qPrintable(error));
+    QVERIFY(fixture.engine.stateStore().contains(QStringLiteral("export")));
+    QVERIFY(fixture.engine.stateStore().contains(QStringLiteral("reject-export")));
 
     cme::pipeline::v1::RecordBatch input;
     input.set_schema_version(1);
@@ -345,6 +350,27 @@ void tst_RuntimeCorePhase3::backgroundRuntimeProcessesWithoutProcessAll()
                               QByteArray("background"), 2000);
     QCOMPARE(fixture.engine.completedCount(), qsizetype(1));
     QVERIFY(fixture.engine.stop(&error));
+}
+
+void tst_RuntimeCorePhase3::componentStateStoreSupportsConcurrentReadsAndWrites()
+{
+    cme::runtime::ComponentStateStore store;
+    std::atomic_bool failed = false;
+    std::thread writer([&store] {
+        for (int i = 0; i < 10000; ++i)
+            store.setValue(QStringLiteral("component"), QByteArray::number(i));
+    });
+    std::thread reader([&store, &failed] {
+        for (int i = 0; i < 10000; ++i) {
+            const auto state = store.value(QStringLiteral("component"));
+            if (!state.isEmpty() && state.toInt() < 0)
+                failed.store(true);
+            store.contains(QStringLiteral("component"));
+        }
+    });
+    writer.join();
+    reader.join();
+    QVERIFY(!failed.load());
 }
 
 void tst_RuntimeCorePhase3::verticalSliceRoutesAndStoresState()

@@ -374,6 +374,18 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
             || !requireValue(messageType, routePath(i, QStringLiteral("message_type")), error))
             return false;
 
+        auto corePortId = [](const ComponentModel *component, const QString &portId, const QString &direction) {
+            for (const QVariant &entry : component->descriptorMetadata().value(QStringLiteral("ports")).toList()) {
+                const QVariantMap port = entry.toMap();
+                if (port.value(QStringLiteral("id")).toString().trimmed() == portId
+                    && port.value(QStringLiteral("direction")).toString().compare(direction, Qt::CaseInsensitive) == 0)
+                    return direction == QStringLiteral("input") ? QStringLiteral("input") : QStringLiteral("output");
+            }
+            return portId;
+        };
+        sourcePort = corePortId(componentsById.value(sourceId), sourcePort, QStringLiteral("output"));
+        targetPort = corePortId(componentsById.value(targetId), targetPort, QStringLiteral("input"));
+
         auto *route = candidate.add_routes();
         route->set_connection_id(id.toStdString());
         route->set_source_instance_id(sourceId.toStdString());
@@ -383,6 +395,7 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
         route->set_message_type(messageType.toStdString());
         route->set_output_key(connection->outputKey().trimmed().toStdString());
         route->set_enabled(true);
+        route->set_delivery_mode(cme::runtime::v1::DELIVERY_MODE_AT_MOST_ONCE);
     }
 
     *output = std::move(candidate);

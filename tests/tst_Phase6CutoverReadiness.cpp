@@ -101,7 +101,7 @@ void tst_Phase6CutoverReadiness::exampleQmlAuthoringUsesPublishedOperations()
              "Sample graph identity must be set through the public facade");
     QVERIFY2(mainQml.contains(QStringLiteral("editorFacade.setConnectionOutputKey(")),
              "Output-key edits must use the undo-aware public facade");
-    QVERIFY2(mainQml.contains(QStringLiteral("Array.isArray(summary.valid)"))
+    QVERIFY2(mainQml.contains(QStringLiteral("summary.valid.length === undefined"))
                  && mainQml.contains(QStringLiteral("Core valid records:"))
                  && mainQml.contains(QStringLiteral("Core rejected records:")),
              "Core record observation must validate the summary shape and render both result sets");

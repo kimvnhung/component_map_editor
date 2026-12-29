@@ -8,6 +8,7 @@
 #include <QHash>
 #include <QList>
 #include <memory>
+#include <QMutex>
 #include <QQueue>
 #include <QString>
 #include <QStringList>
@@ -76,6 +77,7 @@ public:
     bool contains(const QString &instanceId) const;
 
 private:
+    mutable QMutex m_mutex;
     QHash<QString, QByteArray> m_states;
 };
 
@@ -100,6 +102,7 @@ public:
     ActorStatus actorStatus(const QString &instanceId) const;
     qsizetype mailboxDepth(const QString &instanceId) const;
     QByteArray componentState(const QString &instanceId) const;
+    ComponentStateStore &stateStore();
     const ComponentStateStore &stateStore() const;
     const QList<FailureRecord> &failureLog() const;
     const QList<RejectionRecord> &rejections() const;

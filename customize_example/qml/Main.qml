@@ -12,7 +12,6 @@ ApplicationWindow {
     width: 1280
     height: 720
     visible: true
-    // Always maximize
     visibility: Window.Maximized
     title: "My Graph Editor"
 
@@ -78,7 +77,8 @@ ApplicationWindow {
             corePipelineSummary = "Core observation failed: " + editorManager.runtimeLastError;
             return;
         }
-        if (!summary || !Array.isArray(summary.valid) || !Array.isArray(summary.rejected)) {
+        if (!summary || summary.valid === undefined || summary.rejected === undefined
+                || summary.valid.length === undefined || summary.rejected.length === undefined) {
             corePipelineSummary = "Core observation failed: record summary is unavailable or malformed";
             return;
         }
@@ -122,14 +122,16 @@ ApplicationWindow {
     header: ToolBar {
         id: toolBar
         property UndoStack undoStack: canvas ? canvas.undoStack : {}
+        contentHeight: toolbarRows.implicitHeight + 8
 
-        RowLayout {
-            anchors {
-                fill: parent
-                leftMargin: 6
-                rightMargin: 6
-            }
-            spacing: 4
+        ColumnLayout {
+            id: toolbarRows
+            anchors.fill: parent
+            spacing: 2
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
 
             ToolButton {
                 text: "⟵ Undo"
@@ -186,6 +188,16 @@ ApplicationWindow {
                         }
                         if (!fixture || !Array.isArray(fixture.records)) {
                             statusLabel.text = "✗ Included sample records must contain a records array";
+                            statusLabel.color = "#c62828";
+                            return;
+                        }
+                        if (!editorManager.refreshRuntimeStatus()) {
+                            statusLabel.text = "✗ Core status refresh failed: " + editorManager.runtimeLastError;
+                            statusLabel.color = "#c62828";
+                            return;
+                        }
+                        if (editorManager.runtimeStatus !== "stopped" && !editorManager.stopRuntime()) {
+                            statusLabel.text = "✗ Core could not stop before deployment: " + editorManager.runtimeLastError;
                             statusLabel.color = "#c62828";
                             return;
                         }
@@ -292,19 +304,6 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
 
-            Label {
-                id: runtimeConnectionLabel
-                text: window.coreConnected ? "Core connected" : "Core disconnected"
-                color: window.coreConnected ? "#2e7d32" : "#c62828"
-                rightPadding: 8
-            }
-
-            Label {
-                id: statusLabel
-                text: "Ready"
-                color: "#555"
-                rightPadding: 4
-            }
             ComboBox {
                 id: validateOutputKey
                 visible: canvas && canvas.selectedConnection !== null
@@ -322,110 +321,132 @@ ApplicationWindow {
                     }
                 }
             }
-            ToolButton {
-                text: "Core Summary"
-                onClicked: window.refreshCorePipelineSummary()
             }
-            ToolButton {
-                text: "Stop Runtime"
-                onClicked: {
-                    if (!window.coreConnected || !editorManager.stopRuntime()) {
-                        statusLabel.text = "✗ Runtime stop failed: " + editorManager.runtimeLastError;
-                        statusLabel.color = "#c62828";
-                    } else {
-                        statusLabel.text = "✓ Core runtime stopped";
-                        statusLabel.color = "#555";
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    text: window.coreConnected ? "Core connected" : "Core disconnected"
+                    color: window.coreConnected ? "#2e7d32" : "#c62828"
+                }
+                Label {
+                    id: statusLabel
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: "Ready"
+                    color: "#555"
+                    rightPadding: 4
+                }
+                ToolButton {
+                    text: "Core Summary"
+                    onClicked: window.refreshCorePipelineSummary()
+                }
+                ToolButton {
+                    text: "Stop Runtime"
+                    onClicked: {
+                        if (!window.coreConnected || !editorManager.stopRuntime()) {
+                            statusLabel.text = "✗ Runtime stop failed: " + editorManager.runtimeLastError;
+                            statusLabel.color = "#c62828";
+                        } else {
+                            statusLabel.text = "✓ Core runtime stopped";
+                            statusLabel.color = "#555";
+                        }
+                    }
+                }
+                ToolButton {
+                    text: "Package Status"
+                    onClicked: {
+                        var changes = editorManager.takePackageLatestChanges();
+                        packageStatus = changes.length > 0
+                                ? "New package versions published: " + changes.join("; ")
+                                : (editorManager.runtimeLastError.length > 0
+                                   ? editorManager.runtimeLastError
+                                   : "No package version changes pending");
+                        statusLabel.text = packageStatus;
+                        statusLabel.color = changes.length > 0 ? "#ef6c00" : "#555";
                     }
                 }
             }
-            ToolButton {
-                text: "Package Status"
-                onClicked: {
-                    var changes = editorManager.takePackageLatestChanges();
-                    packageStatus = changes.length > 0
-                            ? "New package versions published: " + changes.join("; ")
-                            : (editorManager.runtimeLastError.length > 0
-                               ? editorManager.runtimeLastError
-                               : "No package version changes pending");
-                    statusLabel.text = packageStatus;
-                    statusLabel.color = changes.length > 0 ? "#ef6c00" : "#555";
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                TextField {
+                    id: packageIdentityField
+                    Layout.preferredWidth: 120
+                    text: "sample.pipeline"
+                    placeholderText: "Package identity"
                 }
-            }
-            TextField {
-                id: packageIdentityField
-                Layout.preferredWidth: 120
-                text: "sample.pipeline"
-                placeholderText: "Package identity"
-            }
-            TextField {
-                id: packageVersionField
-                Layout.preferredWidth: 72
-                text: "latest"
-                placeholderText: "Version/latest"
-            }
-            ToolButton {
-                text: "Resolve Package"
-                onClicked: {
-                    var resolved = editorManager.resolveGraphComponentPackages(
-                                packageIdentityField.text, packageVersionField.text);
-                    if (editorManager.runtimeLastError.length > 0 || resolved.length === 0) {
-                        packageStatus = "✗ Package resolution failed: " + editorManager.runtimeLastError;
-                        statusLabel.color = "#c62828";
-                    } else {
-                        packageStatus = "Resolved " + resolved.map(function(item) {
-                            return item.identity + "@" + item.version;
-                        }).join(", ");
-                        statusLabel.color = "#2e7d32";
+                TextField {
+                    id: packageVersionField
+                    Layout.preferredWidth: 72
+                    text: "latest"
+                    placeholderText: "Version/latest"
+                }
+                ToolButton {
+                    text: "Resolve Package"
+                    onClicked: {
+                        var resolved = editorManager.resolveGraphComponentPackages(
+                                    packageIdentityField.text, packageVersionField.text);
+                        if (editorManager.runtimeLastError.length > 0 || resolved.length === 0) {
+                            packageStatus = "✗ Package resolution failed: " + editorManager.runtimeLastError;
+                            statusLabel.color = "#c62828";
+                        } else {
+                            packageStatus = "Resolved " + resolved.map(function(item) {
+                                return item.identity + "@" + item.version;
+                            }).join(", ");
+                            statusLabel.color = "#2e7d32";
+                        }
+                        statusLabel.text = packageStatus;
                     }
-                    statusLabel.text = packageStatus;
                 }
-            }
-            ToolButton {
-                text: "Publish Sample Package"
-                onClicked: {
-                    var mappings = [
-                        { publicId: "records-in", internalInstanceId: "sample-ingest", internalObjectId: "records-out", messageType: "cme.pipeline.v1.RecordBatch", direction: 2 },
-                        { publicId: "records-out", internalInstanceId: "sample-export", internalObjectId: "records-in", messageType: "cme.pipeline.v1.RecordBatch", direction: 1 }
-                    ];
-                    var bytes = editorFacade.exportGraphComponentPackage("sample.pipeline", "1.0.0", "Included Records Pipeline", mappings);
-                    if (!bytes || !editorManager.publishGraphComponentPackage(bytes)) {
-                        statusLabel.text = "✗ Package publish failed: " + editorManager.runtimeLastError;
-                        statusLabel.color = "#c62828";
-                        return;
-                    }
-                    packageStatus = "Published sample.pipeline@1.0.0";
-                    statusLabel.text = packageStatus;
-                    statusLabel.color = "#2e7d32";
-                }
-            }
-            ToolButton {
-                text: "Reuse Published Package"
-                onClicked: {
-                    var bytes = editorManager.exportGraphComponentPackageForVersion("sample.pipeline", "1.0.0");
-                    if (!bytes) {
-                        statusLabel.text = "✗ Package export failed: " + editorManager.runtimeLastError;
-                        statusLabel.color = "#c62828";
-                    } else if (!editorFacade.insertGraphComponentPackage(bytes, "reuse-")) {
-                        statusLabel.text = "✗ Package insertion failed: graph conflict or invariant rejection";
-                        statusLabel.color = "#c62828";
-                    } else {
-                        packageStatus = "Imported published sample.pipeline@1.0.0 into current graph";
+                ToolButton {
+                    text: "Publish Sample Package"
+                    onClicked: {
+                        var mappings = [
+                            { publicId: "records-in", internalInstanceId: "sample-ingest", internalObjectId: "records-out", messageType: "cme.pipeline.v1.RecordBatch", direction: 2 },
+                            { publicId: "records-out", internalInstanceId: "sample-export", internalObjectId: "records-in", messageType: "cme.pipeline.v1.RecordBatch", direction: 1 }
+                        ];
+                        var bytes = editorFacade.exportGraphComponentPackage("sample.pipeline", "1.0.0", "Included Records Pipeline", mappings);
+                        if (!bytes || !editorManager.publishGraphComponentPackage(bytes)) {
+                            statusLabel.text = "✗ Package publish failed: " + editorManager.runtimeLastError;
+                            statusLabel.color = "#c62828";
+                            return;
+                        }
+                        packageStatus = "Published sample.pipeline@1.0.0";
                         statusLabel.text = packageStatus;
                         statusLabel.color = "#2e7d32";
                     }
                 }
+                ToolButton {
+                    text: "Reuse Published Package"
+                    onClicked: {
+                        var bytes = editorManager.exportGraphComponentPackageForVersion("sample.pipeline", "1.0.0");
+                        if (!bytes) {
+                            statusLabel.text = "✗ Package export failed: " + editorManager.runtimeLastError;
+                            statusLabel.color = "#c62828";
+                        } else if (!editorFacade.insertGraphComponentPackage(bytes, "reuse-")) {
+                            statusLabel.text = "✗ Package insertion failed: graph conflict or invariant rejection";
+                            statusLabel.color = "#c62828";
+                        } else {
+                            packageStatus = "Imported published sample.pipeline@1.0.0 into current graph";
+                            statusLabel.text = packageStatus;
+                            statusLabel.color = "#2e7d32";
+                        }
+                    }
+                }
             }
-        }
-        Label {
-            id: packageStatusLabel
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            anchors.margins: 8
-            visible: window.packageStatus.length > 0
-            text: window.packageStatus
-            color: window.packageStatus.startsWith("✗") ? "#c62828" : "#555"
-            wrapMode: Text.Wrap
-            width: 250
+
+            Label {
+                id: packageStatusLabel
+                Layout.fillWidth: true
+                Layout.leftMargin: 6
+                visible: window.packageStatus.length > 0
+                text: window.packageStatus
+                color: window.packageStatus.startsWith("✗") ? "#c62828" : "#555"
+                elide: Text.ElideRight
+            }
         }
     }
 

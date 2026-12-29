@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QDataStream>
 #include <QIODevice>
+#include <QMutexLocker>
 #include <QSet>
 #include <utility>
 
@@ -76,21 +77,25 @@ bool Mailbox::empty() const
 
 QByteArray ComponentStateStore::value(const QString &instanceId) const
 {
+    QMutexLocker locker(&m_mutex);
     return m_states.value(instanceId);
 }
 
 void ComponentStateStore::setValue(const QString &instanceId, const QByteArray &state)
 {
+    QMutexLocker locker(&m_mutex);
     m_states.insert(instanceId, state);
 }
 
 void ComponentStateStore::clear()
 {
+    QMutexLocker locker(&m_mutex);
     m_states.clear();
 }
 
 bool ComponentStateStore::contains(const QString &instanceId) const
 {
+    QMutexLocker locker(&m_mutex);
     return m_states.contains(instanceId);
 }
 
@@ -413,6 +418,11 @@ QByteArray RuntimeEngine::componentState(const QString &instanceId) const
     return m_stateStore.value(instanceId);
 }
 
+ComponentStateStore &RuntimeEngine::stateStore()
+{
+    return m_stateStore;
+}
+
 const ComponentStateStore &RuntimeEngine::stateStore() const
 {
     return m_stateStore;
@@ -714,6 +724,7 @@ bool RuntimeEngine::resolveActors(QString *error)
     {
         const QString instanceId = leaf.qualifiedPath.startsWith(QStringLiteral("root/"))
             ? leaf.qualifiedPath.mid(5) : leaf.qualifiedPath.mid(leaf.qualifiedPath.lastIndexOf(QLatin1Char('/')) + 1);
+        m_stateStore.setValue(instanceId, QByteArray{});
         const auto componentId = leaf.qualifiedPath.section(QLatin1Char('/'), -1);
         const auto component = components.value(
             leaf.graphScope + QLatin1Char('/') + componentId,
