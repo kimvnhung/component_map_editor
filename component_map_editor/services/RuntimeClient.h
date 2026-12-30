@@ -124,6 +124,13 @@ public:
     using RuntimeLogCallback = std::function<void(const LogRecord &)>;
     bool subscribeRuntimeLogs(RuntimeLogCallback callback, QString *error = nullptr) const;
     void stopRuntimeLogSubscription() const;
+
+    using RuntimeEventCallback = std::function<void(const cme::runtime::v1::RuntimeEventEnvelope &)>;
+    // Owns one reader; reconnects with bounded exponential delay until cancelled,
+    // requesting a fresh snapshot on each subscription. stopRuntimeEventSubscription joins it.
+    bool subscribeRuntimeEvents(RuntimeEventCallback callback, QString *error = nullptr) const;
+    bool requestRuntimeSnapshot(QString *error = nullptr) const;
+    void stopRuntimeEventSubscription() const;
     bool rejections(int limit,
                     cme::runtime::v1::RejectionsResponse *response,
                     QString *error = nullptr) const;
@@ -149,6 +156,11 @@ private:
     mutable std::shared_ptr<grpc::ClientContext> m_logSubscriptionContext;
     mutable std::thread m_logSubscriptionThread;
     mutable std::mutex m_logSubscriptionMutex;
+    mutable std::shared_ptr<std::atomic_bool> m_runtimeEventSubscriptionCancelled;
+    mutable std::shared_ptr<grpc::ClientContext> m_runtimeEventSubscriptionContext;
+    mutable std::thread m_runtimeEventSubscriptionThread;
+    mutable std::mutex m_runtimeEventSubscriptionMutex;
+    mutable RuntimeEventCallback m_runtimeEventCallback;
 };
 
 } // namespace cme::editor

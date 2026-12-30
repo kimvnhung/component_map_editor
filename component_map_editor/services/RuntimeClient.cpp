@@ -4,6 +4,7 @@
 #include "DiagnosticCodeCatalog.h"
 #include "adapters/ValidationAdapter.h"
 
+#include <algorithm>
 #include <chrono>
 #include <QRegularExpression>
 #include <QMetaType>
@@ -47,6 +48,7 @@ RuntimeClient::RuntimeClient(const QString &address)
 
 RuntimeClient::~RuntimeClient()
 {
+    stopRuntimeEventSubscription();
     stopRuntimeLogSubscription();
 }
 
@@ -102,6 +104,7 @@ bool RuntimeClient::reconnect(QString *error) const
 
 void RuntimeClient::cancelPendingCalls() const
 {
+    stopRuntimeEventSubscription();
     stopRuntimeLogSubscription();
     m_channel.reset();
     m_control.reset();
@@ -618,6 +621,132 @@ void RuntimeClient::stopRuntimeLogSubscription() const
     if (m_logSubscriptionThread.joinable())
         m_logSubscriptionThread.join();
     m_logSubscriptionCancelled.reset();
+}
+
+bool RuntimeClient::subscribeRuntimeEvents(RuntimeEventCallback callback, QString *error) const
+{
+    std::unique_lock subscriptionLock(m_runtimeEventSubscriptionMutex);
+    if (m_runtimeEventSubscriptionThread.joinable()) {
+        if (m_runtimeEventSubscriptionCancelled && !m_runtimeEventSubscriptionCancelled->load()) {
+            clearError(error);
+            return true;
+        }
+        if (m_runtimeEventSubscriptionContext)
+            m_runtimeEventSubscriptionContext->TryCancel();
+        std::thread oldReader = std::move(m_runtimeEventSubscriptionThread);
+        subscriptionLock.unlock();
+        oldReader.join();
+        subscriptionLock.lock();
+    }
+    if (!callback) {
+        setError(error, QStringLiteral("Runtime event callback must not be empty."));
+        return false;
+    }
+    if (!checkAddress(error))
+        return false;
+
+    m_runtimeEventCallback = callback;
+    m_runtimeEventSubscriptionCancelled = std::make_shared<std::atomic_bool>(false);
+    const auto cancelled = m_runtimeEventSubscriptionCancelled;
+    const QString address = m_address;
+    m_runtimeEventSubscriptionContext = std::make_shared<grpc::ClientContext>();
+    const auto initialContext = m_runtimeEventSubscriptionContext;
+    m_runtimeEventSubscriptionThread = std::thread([this, address, cancelled, initialContext, callback] {
+        constexpr auto maxBackoff = std::chrono::milliseconds(2000);
+        auto backoff = std::chrono::milliseconds(100);
+        bool firstAttempt = true;
+        while (!cancelled->load()) {
+            auto channel = grpc::CreateChannel(address.toStdString(), grpc::InsecureChannelCredentials());
+            auto stub = cme::runtime::v1::RuntimeEvents::NewStub(channel);
+            std::shared_ptr<grpc::ClientContext> attemptContext;
+            {
+                std::lock_guard lock(m_runtimeEventSubscriptionMutex);
+                attemptContext = firstAttempt ? initialContext : std::make_shared<grpc::ClientContext>();
+                m_runtimeEventSubscriptionContext = attemptContext;
+            }
+            grpc::ClientContext &context = *attemptContext;
+            context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            cme::runtime::v1::RuntimeEventSubscriptionRequest request;
+            request.set_subscriber_id("editor");
+            request.add_supported_contract_versions("1.0");
+            request.set_requested_snapshot(true);
+            auto reader = stub->SubscribeRuntimeEvents(&context, request);
+            cme::runtime::v1::RuntimeEventEnvelope item;
+            bool receivedSnapshot = false;
+            while (!cancelled->load() && reader->Read(&item)) {
+                receivedSnapshot = receivedSnapshot
+                    || item.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT;
+                callback(item);
+            }
+            const grpc::Status status = reader->Finish();
+            if (cancelled->load())
+                break;
+            cme::runtime::v1::RuntimeEventEnvelope termination;
+            termination.set_event_type(cme::runtime::v1::RUNTIME_EVENT_TYPE_DIAGNOSTIC);
+            termination.set_event_id("stream-terminated");
+            termination.mutable_diagnostic()->set_code(status.ok() ? "STREAM_CLOSED" : "STREAM_ERROR");
+            termination.mutable_diagnostic()->set_severity("warning");
+            termination.mutable_diagnostic()->set_message(status.ok()
+                ? "Runtime event stream closed; reconnecting with a fresh snapshot."
+                : QStringLiteral("Runtime event stream ended: %1").arg(QString::fromStdString(status.error_message())).toStdString());
+            callback(termination);
+            if (receivedSnapshot)
+                backoff = std::chrono::milliseconds(100);
+            firstAttempt = false;
+            std::this_thread::sleep_for(backoff);
+            backoff = std::min(backoff * 2, maxBackoff);
+        }
+    });
+    clearError(error);
+    return true;
+}
+
+bool RuntimeClient::requestRuntimeSnapshot(QString *error) const
+{
+    RuntimeEventCallback callback;
+    {
+        std::lock_guard subscriptionLock(m_runtimeEventSubscriptionMutex);
+        callback = m_runtimeEventCallback;
+    }
+    if (!callback) {
+        setError(error, QStringLiteral("Unified runtime event subscription is not active."));
+        return false;
+    }
+    if (!checkAddress(error))
+        return false;
+    rebuildStubs();
+    cme::runtime::v1::RuntimeEventSubscriptionRequest request;
+    request.set_subscriber_id("editor-refresh");
+    request.add_supported_contract_versions("1.0");
+    request.set_requested_snapshot(true);
+    request.set_force_fresh_snapshot(true);
+    auto channel = grpc::CreateChannel(m_address.toStdString(), grpc::InsecureChannelCredentials());
+    auto stub = cme::runtime::v1::RuntimeEvents::NewStub(channel);
+    grpc::ClientContext context;
+    auto reader = stub->SubscribeRuntimeEvents(&context, request);
+    cme::runtime::v1::RuntimeEventEnvelope envelope;
+    if (!reader->Read(&envelope)) {
+        const grpc::Status status = reader->Finish();
+        return checkRpc(status, error);
+    }
+    callback(envelope);
+    context.TryCancel();
+    reader->Finish();
+    clearError(error);
+    return true;
+}
+
+void RuntimeClient::stopRuntimeEventSubscription() const
+{
+    std::lock_guard subscriptionLock(m_runtimeEventSubscriptionMutex);
+    if (m_runtimeEventSubscriptionCancelled)
+        m_runtimeEventSubscriptionCancelled->store(true);
+    if (m_runtimeEventSubscriptionContext)
+        m_runtimeEventSubscriptionContext->TryCancel();
+    if (m_runtimeEventSubscriptionThread.joinable())
+        m_runtimeEventSubscriptionThread.join();
+    m_runtimeEventSubscriptionCancelled.reset();
+    m_runtimeEventSubscriptionContext.reset();
 }
 
 bool RuntimeClient::rejections(int limit,

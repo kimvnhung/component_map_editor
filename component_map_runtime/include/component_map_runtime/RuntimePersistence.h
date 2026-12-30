@@ -163,6 +163,7 @@ public:
         QString *error = nullptr) const;
 
     QList<PersistedEventHistory> eventHistory(int limit = 100, QString *error = nullptr) const;
+    QList<RejectionRecord> rejections(int limit = 100, QString *error = nullptr) const;
     QList<PersistedRuntimeLog> runtimeLogs(int limit = 100, QString *error = nullptr) const;
     int eventHistoryCount(QString *error = nullptr) const;
     int rejectionCount(QString *error = nullptr) const;

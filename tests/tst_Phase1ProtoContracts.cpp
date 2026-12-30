@@ -17,6 +17,7 @@
 #include "public_api.pb.h"
 #include "provider_templates.pb.h"
 #include "validation.pb.h"
+#include "event.pb.h"
 
 // ── helpers ────────────────────────────────────────────────────────────────
 namespace {
@@ -92,7 +93,40 @@ private Q_SLOTS:
     void propertySchemaTemplateBundle_roundtrip();
     void componentTypeTemplateBundle_roundtrip();
     void connectionPolicyTemplateBundle_roundtrip();
+
+    void unifiedRuntimeEventEnvelope_roundtrip();
+    void unifiedRuntimeSubscription_contractFields();
 };
+
+void tst_Phase1ProtoContracts::unifiedRuntimeEventEnvelope_roundtrip()
+{
+    cme::runtime::v1::RuntimeEventEnvelope envelope;
+    envelope.set_contract_version("1.0");
+    envelope.set_stream_sequence(42);
+    envelope.set_event_id("event-42");
+    envelope.set_event_type(cme::runtime::v1::RUNTIME_EVENT_TYPE_RUNTIME_LOG);
+    envelope.set_occurred_at_unix_ms(1234);
+    envelope.mutable_runtime_log()->set_message("hello");
+    const auto decoded = roundtrip(envelope);
+    QCOMPARE(decoded.contract_version(), std::string("1.0"));
+    QCOMPARE(decoded.stream_sequence(), uint64_t(42));
+    QCOMPARE(decoded.event_id(), std::string("event-42"));
+    QCOMPARE(decoded.event_type(), cme::runtime::v1::RUNTIME_EVENT_TYPE_RUNTIME_LOG);
+    QCOMPARE(decoded.runtime_log().message(), std::string("hello"));
+}
+
+void tst_Phase1ProtoContracts::unifiedRuntimeSubscription_contractFields()
+{
+    cme::runtime::v1::RuntimeEventSubscriptionRequest request;
+    request.set_subscriber_id("editor");
+    request.add_supported_contract_versions("1.0");
+    request.set_requested_snapshot(true);
+    const auto decoded = roundtrip(request);
+    QCOMPARE(decoded.subscriber_id(), std::string("editor"));
+    QCOMPARE(decoded.supported_contract_versions_size(), 1);
+    QCOMPARE(decoded.supported_contract_versions(0), std::string("1.0"));
+    QVERIFY(decoded.requested_snapshot());
+}
 
 // ============================================================================
 // graph.proto

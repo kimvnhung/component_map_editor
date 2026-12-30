@@ -5,12 +5,12 @@ import QtQuick.Controls
 ColumnLayout {
     id: root
     property var manager
-    property var entries: []
+    property var entries: manager ? manager.runtimeEventHistoryRecords : []
     Layout.fillWidth: true
     spacing: 4
 
     Label { text: "Event History"; font.bold: true }
-    Button { text: "Refresh History"; onClicked: root.entries = manager.runtimeEventHistory(50) }
+    Button { text: "Refresh History"; onClicked: manager && manager.refreshRuntimeStatus() }
     ListView {
         Layout.fillWidth: true
         Layout.preferredHeight: 100

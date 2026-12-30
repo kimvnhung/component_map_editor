@@ -22,15 +22,19 @@ ComponentMapEditorManager::ComponentMapEditorManager(QObject *parent)
     , m_componentTypeRegistry(new TypeRegistry())
     , m_propertySchemaRegistry(new PropertySchemaRegistry())
     , m_dynamicOptionsRegistry(new DynamicOptionsRegistry())
-    , m_runtimeClient(std::make_unique<cme::editor::RuntimeClient>())
-    , m_runtimePollTimer(new QTimer(this))
+    , m_runtimeClient(std::make_unique<cme::editor::RuntimeClient>(QString()))
 {
-    m_runtimePollTimer->setInterval(m_runtimePollIntervalMs);
-    connect(m_runtimePollTimer, &QTimer::timeout, this, [this] {
-        refreshRuntimeStatus();
-    });
-    m_runtimePollTimer->start();
     log_set_source("editor");
+    QString streamError;
+    m_runtimeClient->subscribeRuntimeEvents([this](const cme::runtime::v1::RuntimeEventEnvelope &event) {
+        QMetaObject::invokeMethod(this, [this, event] { applyRuntimeEvent(event); }, Qt::QueuedConnection);
+    }, &streamError);
+    if (!streamError.isEmpty()) {
+        m_runtimeStreamState = QStringLiteral("disconnected");
+        m_runtimeLastError = streamError;
+    } else if (m_runtimeClient->address().isEmpty()) {
+        m_runtimeStreamState = QStringLiteral("disconnected");
+    }
     m_logSinkId = log_add_sink([this](const LogRecord &record) {
         m_logStore.append(record);
         if (QThread::currentThread() == thread()) {
@@ -49,8 +53,9 @@ ComponentMapEditorManager::ComponentMapEditorManager(const QString &packageStore
 
 ComponentMapEditorManager::~ComponentMapEditorManager()
 {
-    if (m_runtimePollTimer)
-        m_runtimePollTimer->stop();
+    m_runtimeStreamState = QStringLiteral("stopping");
+    if (m_runtimeClient)
+        m_runtimeClient->stopRuntimeEventSubscription();
     delete m_ruleHotReloadService;
     m_ruleHotReloadService = nullptr;
 
@@ -104,6 +109,171 @@ bool ComponentMapEditorManager::refreshRuntimeCatalog()
     return true;
 }
 
+void ComponentMapEditorManager::applyRuntimeSnapshot(
+    const cme::runtime::v1::RuntimeEventSnapshot &snapshot)
+{
+    QVariantList eventHistory;
+    for (const auto &item : snapshot.event_history().items()) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("eventId"), QString::fromStdString(item.event_id()));
+        entry.insert(QStringLiteral("status"), QString::fromStdString(item.status()));
+        entry.insert(QStringLiteral("failureCode"), QString::fromStdString(item.failure_code()));
+        entry.insert(QStringLiteral("failureMessage"), QString::fromStdString(item.failure_message()));
+        entry.insert(QStringLiteral("createdAt"), QVariant::fromValue<qlonglong>(item.created_at()));
+        eventHistory.append(entry);
+    }
+    QVariantList rejections;
+    for (const auto &item : snapshot.rejections().items()) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("eventId"), QString::fromStdString(item.event_id()));
+        entry.insert(QStringLiteral("idempotencyKey"), QString::fromStdString(item.idempotency_key()));
+        entry.insert(QStringLiteral("targetComponentId"), QString::fromStdString(item.target_component_id()));
+        entry.insert(QStringLiteral("routeId"), QString::fromStdString(item.route_id()));
+        entry.insert(QStringLiteral("reasonCode"), QString::fromStdString(item.reason_code()));
+        entry.insert(QStringLiteral("mailboxDepth"), QVariant::fromValue<qlonglong>(item.mailbox_depth()));
+        entry.insert(QStringLiteral("createdAt"), QVariant::fromValue<qlonglong>(item.created_at()));
+        rejections.append(entry);
+    }
+    QVariantMap componentStatuses;
+    for (const auto &item : snapshot.component_statuses()) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("found"), item.found());
+        entry.insert(QStringLiteral("componentId"), QString::fromStdString(item.component_id()));
+        entry.insert(QStringLiteral("componentType"), QString::fromStdString(item.component_type()));
+        entry.insert(QStringLiteral("status"), QString::fromStdString(item.status()));
+        entry.insert(QStringLiteral("mailboxDepth"), QVariant::fromValue<qlonglong>(item.mailbox_depth()));
+        entry.insert(QStringLiteral("state"), QByteArray(item.state().data(), static_cast<int>(item.state().size())));
+        componentStatuses.insert(QString::fromStdString(item.component_id()), entry);
+    }
+
+    // Commit all snapshot models together only after the complete baseline is decoded.
+    m_runtimeEventHistoryRecords = std::move(eventHistory);
+    m_runtimeRejectionRecords = std::move(rejections);
+    m_runtimeComponentStatuses = std::move(componentStatuses);
+    emit runtimeEventHistoryRecordsChanged();
+    emit runtimeRejectionRecordsChanged();
+    emit runtimeComponentStatusesChanged();
+    if (snapshot.has_runtime_status()) {
+        const auto &status = snapshot.runtime_status();
+        m_runtimeStatus = QString::fromStdString(
+            cme::runtime::v1::RuntimeStatus_Name(status.status())).toLower();
+        m_runtimeActiveGraphVersion = QString::fromStdString(status.graph_version());
+        m_runtimeLastError.clear();
+        emit runtimeStatusChanged();
+    }
+}
+
+void ComponentMapEditorManager::applyRuntimeEvent(
+    const cme::runtime::v1::RuntimeEventEnvelope &event)
+{
+    if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT
+        && (!event.has_snapshot() || !event.snapshot().has_runtime_status())) {
+        m_runtimeStreamState = QStringLiteral("degraded");
+        m_runtimeLastError = QStringLiteral("Malformed runtime snapshot: runtime status is missing.");
+        emit runtimeStreamStateChanged();
+        emit runtimeStatusChanged();
+        return;
+    }
+    if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT
+        && event.has_snapshot()) {
+        m_runtimeEventIds.clear();
+        if (event.stream_sequence() <= m_lastRuntimeStreamSequence)
+            m_lastRuntimeStreamSequence = event.stream_sequence() - 1;
+    }
+    if (event.stream_sequence() && event.stream_sequence() <= m_lastRuntimeStreamSequence)
+        return;
+    if (!event.event_id().empty() && m_runtimeEventIds.contains(QString::fromStdString(event.event_id())))
+        return;
+    m_lastRuntimeStreamSequence = qMax(m_lastRuntimeStreamSequence, event.stream_sequence());
+    if (!event.event_id().empty()) {
+        m_runtimeEventIds.insert(QString::fromStdString(event.event_id()));
+        while (m_runtimeEventIds.size() > 512)
+            m_runtimeEventIds.remove(*m_runtimeEventIds.cbegin());
+    }
+    if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT
+        && event.has_snapshot() && event.snapshot().has_runtime_status()) {
+        m_runtimeStreamState = QStringLiteral("synchronizing");
+        emit runtimeStreamStateChanged();
+        applyRuntimeSnapshot(event.snapshot());
+        m_runtimeStreamState = QStringLiteral("live");
+        emit runtimeStreamStateChanged();
+    } else if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_RUNTIME_LOG
+               && event.has_runtime_log()) {
+        const auto &log = event.runtime_log();
+        LogRecord record;
+        record.timestamp_ms = log.timestamp_ms();
+        record.sequence = log.sequence();
+        record.level = log.level();
+        record.source = log.source();
+        record.code = log.code();
+        record.context = log.context();
+        record.message = log.message();
+        m_logStore.append(record);
+        emit logRecordsChanged();
+    } else if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_COMPONENT_STATUS
+               && event.has_component_status()) {
+        const auto &item = event.component_status();
+        QVariantMap entry;
+        entry.insert(QStringLiteral("found"), item.found());
+        entry.insert(QStringLiteral("componentId"), QString::fromStdString(item.component_id()));
+        entry.insert(QStringLiteral("componentType"), QString::fromStdString(item.component_type()));
+        entry.insert(QStringLiteral("status"), QString::fromStdString(item.status()));
+        entry.insert(QStringLiteral("mailboxDepth"), QVariant::fromValue<qlonglong>(item.mailbox_depth()));
+        entry.insert(QStringLiteral("state"), QByteArray(item.state().data(), static_cast<int>(item.state().size())));
+        m_runtimeComponentStatuses.insert(QString::fromStdString(item.component_id()), entry);
+        emit runtimeComponentStatusesChanged();
+    } else if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_RUNTIME_STATUS
+               && event.has_runtime_status()) {
+        const auto &status = event.runtime_status();
+        m_runtimeStatus = QString::fromStdString(
+            cme::runtime::v1::RuntimeStatus_Name(status.status())).toLower();
+        m_runtimeActiveGraphVersion = QString::fromStdString(status.graph_version());
+        m_runtimeLastError.clear();
+        emit runtimeStatusChanged();
+    } else if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_REJECTION
+               && event.has_rejection()) {
+        QVariantMap entry;
+        const auto &item = event.rejection();
+        entry.insert(QStringLiteral("eventId"), QString::fromStdString(item.event_id()));
+        entry.insert(QStringLiteral("idempotencyKey"), QString::fromStdString(item.idempotency_key()));
+        entry.insert(QStringLiteral("targetComponentId"), QString::fromStdString(item.target_component_id()));
+        entry.insert(QStringLiteral("routeId"), QString::fromStdString(item.route_id()));
+        entry.insert(QStringLiteral("reasonCode"), QString::fromStdString(item.reason_code()));
+        entry.insert(QStringLiteral("mailboxDepth"), QVariant::fromValue<qlonglong>(item.mailbox_depth()));
+        entry.insert(QStringLiteral("createdAt"), QVariant::fromValue<qlonglong>(item.created_at()));
+        m_runtimeRejectionRecords.append(entry);
+        if (m_runtimeRejectionRecords.size() > 50)
+            m_runtimeRejectionRecords.removeFirst();
+        emit runtimeRejectionRecordsChanged();
+    } else if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_EXECUTION_EVENT
+               && event.has_execution_event()) {
+        QVariantMap entry;
+        const auto &item = event.execution_event();
+        entry.insert(QStringLiteral("eventId"), QString::fromStdString(item.event_id()));
+        entry.insert(QStringLiteral("status"), QString::fromStdString(item.status()));
+        entry.insert(QStringLiteral("failureCode"), QString::fromStdString(item.failure_code()));
+        entry.insert(QStringLiteral("failureMessage"), QString::fromStdString(item.failure_message()));
+        entry.insert(QStringLiteral("createdAt"), QVariant::fromValue<qlonglong>(item.created_at()));
+        m_runtimeEventHistoryRecords.append(entry);
+        if (m_runtimeEventHistoryRecords.size() > 50)
+            m_runtimeEventHistoryRecords.removeFirst();
+        emit runtimeEventHistoryRecordsChanged();
+    } else if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_DIAGNOSTIC
+               && event.has_diagnostic()) {
+        m_runtimeLastError = QString::fromStdString(event.diagnostic().message());
+        m_runtimeStreamState = QStringLiteral("degraded");
+        emit runtimeStreamStateChanged();
+        emit runtimeStatusChanged();
+    } else if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_UNSPECIFIED
+               || event.payload_case() == cme::runtime::v1::RuntimeEventEnvelope::PAYLOAD_NOT_SET) {
+        m_runtimeLastError = QStringLiteral("Ignored unknown or malformed runtime event.");
+        m_runtimeStreamState = QStringLiteral("degraded");
+        emit runtimeStreamStateChanged();
+        emit runtimeStatusChanged();
+    }
+    emit runtimeEventReceived();
+}
+
 QString ComponentMapEditorManager::runtimeAddress() const
 {
     return m_runtimeClient ? m_runtimeClient->address() : QString();
@@ -120,18 +290,6 @@ bool ComponentMapEditorManager::runtimeConnected() const
 {
     return m_runtimeClient
         && m_runtimeClient->channelState() == cme::editor::RuntimeChannelState::Ready;
-}
-
-void ComponentMapEditorManager::setRuntimePollIntervalMs(int intervalMs)
-{
-    const int normalizedIntervalMs = qMax(250, intervalMs);
-    if (m_runtimePollIntervalMs == normalizedIntervalMs)
-        return;
-
-    m_runtimePollIntervalMs = normalizedIntervalMs;
-    if (m_runtimePollTimer)
-        m_runtimePollTimer->setInterval(m_runtimePollIntervalMs);
-    emit runtimePollIntervalMsChanged();
 }
 
 bool ComponentMapEditorManager::reconnectRuntime()
@@ -153,8 +311,21 @@ void ComponentMapEditorManager::setRuntimeAddress(const QString &address)
     if (!m_runtimeClient || address == m_runtimeClient->address())
         return;
 
+    m_runtimeStreamState = QStringLiteral("connecting");
+    emit runtimeStreamStateChanged();
     m_runtimeClient->setAddress(address);
+    m_lastRuntimeStreamSequence = 0;
+    m_runtimeEventIds.clear();
+    QString streamError;
+    m_runtimeClient->subscribeRuntimeEvents([this](const cme::runtime::v1::RuntimeEventEnvelope &event) {
+        QMetaObject::invokeMethod(this, [this, event] { applyRuntimeEvent(event); }, Qt::QueuedConnection);
+    }, &streamError);
     clearPackageDeploymentPins();
+    if (!streamError.isEmpty()) {
+        m_runtimeStreamState = QStringLiteral("disconnected");
+        m_runtimeLastError = streamError;
+        emit runtimeStreamStateChanged();
+    }
     m_runtimeStatus = QStringLiteral("unknown");
     m_runtimeActiveGraphVersion.clear();
     m_runtimeLastError.clear();
@@ -167,6 +338,8 @@ bool ComponentMapEditorManager::refreshRuntimeStatus()
 {
     if (!m_runtimeClient)
         return false;
+    if (m_runtimeClient->requestRuntimeSnapshot())
+        return true;
 
     if (m_runtimeClient->address().isEmpty())
     {
@@ -198,41 +371,89 @@ bool ComponentMapEditorManager::refreshRuntimeStatus()
         clearPackageDeploymentPins();
     m_runtimeActiveGraphVersion = activeGraphVersion;
     m_runtimeLastError.clear();
-    m_runtimeClient->subscribeRuntimeLogs([this](const LogRecord &record) {
-        m_logStore.append(record);
-        QMetaObject::invokeMethod(this, [this] { emit logRecordsChanged(); }, Qt::QueuedConnection);
-    });
     emit runtimeStatusChanged();
     return true;
 }
 
 bool ComponentMapEditorManager::deployAndActivate(GraphModel *graph, const QString &graphVersion)
 {
-    if (!m_runtimeClient)
+    if (m_deploymentInProgress)
         return false;
 
+    m_deploymentInProgress = true;
+    emit deploymentInProgressChanged();
+    const auto finish = [this](bool success) {
+        m_deploymentInProgress = false;
+        emit deploymentInProgressChanged();
+        return success;
+    };
+
+    if (!m_runtimeClient)
+    {
+        m_runtimeLastError = QStringLiteral("Runtime client is not configured.");
+        emit runtimeStatusChanged();
+        return finish(false);
+    }
+
+    if (!graph)
+    {
+        m_runtimeLastError = QStringLiteral("GraphModel must not be null.");
+        emit runtimeStatusChanged();
+        return finish(false);
+    }
+
+    const QString normalizedVersion = graphVersion.trimmed();
+    if (normalizedVersion.isEmpty())
+    {
+        m_runtimeLastError = QStringLiteral("Graph version must not be empty.");
+        emit runtimeStatusChanged();
+        return finish(false);
+    }
+
+    QString error;
     cme::editor::DeploymentGraphExporter::Options options;
-    options.graphVersion = graphVersion;
+    options.graphVersion = normalizedVersion;
     options.runtimePropertyNames = {QStringLiteral("datasetId"), QStringLiteral("normalizeName"),
                                     QStringLiteral("rejectNegativeAmounts"),
                                     QStringLiteral("rejectInactiveRecords")};
 
     cme::runtime::v1::DeploymentGraph deployment;
-    QString error;
     if (!cme::editor::DeploymentGraphExporter::exportGraph(graph, options, &deployment, &error))
     {
         m_runtimeLastError = error;
         emit runtimeStatusChanged();
-        return false;
+        return finish(false);
     }
 
-    cme::runtime::v1::ControlResponse response;
-    if (!m_runtimeClient->deployGraph(deployment, &response, &error)
-        || !m_runtimeClient->activateGraph(graphVersion, &response, &error))
+    cme::runtime::v1::RuntimeStatusResponse runtimeResponse;
+    if (!m_runtimeClient->runtimeStatus(&runtimeResponse, &error))
     {
         m_runtimeLastError = error;
         emit runtimeStatusChanged();
-        return false;
+        return finish(false);
+    }
+
+    const auto runtimeStatus = runtimeResponse.status();
+    if (runtimeStatus != cme::runtime::v1::RUNTIME_STATUS_STOPPED
+        && !m_runtimeClient->stopRuntime(nullptr, &error))
+    {
+        m_runtimeLastError = error;
+        emit runtimeStatusChanged();
+        return finish(false);
+    }
+
+    cme::runtime::v1::ControlResponse response;
+    if (!m_runtimeClient->deployGraph(deployment, &response, &error))
+    {
+        m_runtimeLastError = error;
+        emit runtimeStatusChanged();
+        return finish(false);
+    }
+    if (!m_runtimeClient->activateGraph(normalizedVersion, &response, &error))
+    {
+        m_runtimeLastError = error;
+        emit runtimeStatusChanged();
+        return finish(false);
     }
 
     m_packageDeploymentPins.clear();
@@ -241,8 +462,11 @@ bool ComponentMapEditorManager::deployAndActivate(GraphModel *graph, const QStri
     m_runtimeLastError.clear();
     const bool refreshed = refreshRuntimeStatus();
     if (!refreshed)
+    {
         clearPackageDeploymentPins();
-    return refreshed;
+        return finish(false);
+    }
+    return finish(true);
 }
 
 bool ComponentMapEditorManager::publishRuntimeEvent(const QString &eventId,

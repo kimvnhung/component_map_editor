@@ -17,6 +17,20 @@ message PublishEventResponse {
 message LogSubscriptionRequest {
   string subscriber_id = 1;
 }
+import "control.proto";
+import "query.proto";
+
+enum RuntimeEventType {
+  RUNTIME_EVENT_TYPE_UNSPECIFIED = 0;
+  RUNTIME_EVENT_TYPE_SNAPSHOT = 1;
+  RUNTIME_EVENT_TYPE_RUNTIME_STATUS = 2;
+  RUNTIME_EVENT_TYPE_COMPONENT_STATUS = 3;
+  RUNTIME_EVENT_TYPE_EXECUTION_EVENT = 4;
+  RUNTIME_EVENT_TYPE_RUNTIME_LOG = 5;
+  RUNTIME_EVENT_TYPE_REJECTION = 6;
+  RUNTIME_EVENT_TYPE_DIAGNOSTIC = 7;
+}
+
 message RuntimeLogRecord {
   int64 timestamp_ms = 1;
   string level = 2;
@@ -26,7 +40,47 @@ message RuntimeLogRecord {
   string context = 6;
   uint64 sequence = 7;
 }
+
+message RuntimeEventSubscriptionRequest {
+  string subscriber_id = 1;
+  repeated string supported_contract_versions = 2;
+  bool requested_snapshot = 3;
+  bool force_fresh_snapshot = 4;
+}
+
+message RuntimeEventDiagnostic {
+  string code = 1;
+  string severity = 2;
+  string message = 3;
+}
+
+message RuntimeEventSnapshot {
+  RuntimeStatusResponse runtime_status = 1;
+  repeated ComponentStatusResponse component_statuses = 2;
+  EventHistoryResponse event_history = 3;
+  RuntimeLogsResponse runtime_logs = 4;
+  RejectionsResponse rejections = 5;
+}
+
+message RuntimeEventEnvelope {
+  string contract_version = 1;
+  uint64 stream_sequence = 2;
+  string event_id = 3;
+  RuntimeEventType event_type = 4;
+  int64 occurred_at_unix_ms = 5;
+  oneof payload {
+    RuntimeEventSnapshot snapshot = 6;
+    RuntimeStatusResponse runtime_status = 7;
+    ComponentStatusResponse component_status = 8;
+    EventHistoryItem execution_event = 9;
+    RuntimeLogRecord runtime_log = 10;
+    RejectionItem rejection = 11;
+    RuntimeEventDiagnostic diagnostic = 12;
+  }
+}
+
 service RuntimeEvents {
   rpc PublishEvent(PublishEventRequest) returns (PublishEventResponse);
   rpc SubscribeRuntimeLogs(LogSubscriptionRequest) returns (stream RuntimeLogRecord);
+  rpc SubscribeRuntimeEvents(RuntimeEventSubscriptionRequest) returns (stream RuntimeEventEnvelope);
 }

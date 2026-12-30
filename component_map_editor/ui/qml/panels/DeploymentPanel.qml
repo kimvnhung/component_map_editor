@@ -14,7 +14,18 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         TextField { id: version; text: root.graphVersion; Layout.fillWidth: true; placeholderText: "Graph version" }
-        Button { text: "Deploy"; onClicked: manager && manager.deployAndActivate(root.graph, version.text) }
+        Button {
+            text: manager && manager.deploymentInProgress ? "Deploying…" : "Deploy"
+            enabled: manager && !manager.deploymentInProgress
+            onClicked: manager && manager.deployAndActivate(root.graph, version.text)
+        }
+    }
+    Label {
+        Layout.fillWidth: true
+        visible: manager && manager.runtimeLastError.length > 0
+        color: "#c62828"
+        wrapMode: Text.WordWrap
+        text: manager ? manager.runtimeLastError : ""
     }
     RowLayout {
         Button { text: "Start"; onClicked: manager && manager.startRuntime() }

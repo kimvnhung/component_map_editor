@@ -673,6 +673,31 @@ QList<PersistedEventHistory> RuntimePersistence::eventHistory(int limit, QString
     return items;
 }
 
+QList<RejectionRecord> RuntimePersistence::rejections(int limit, QString *error) const
+{
+    QList<RejectionRecord> items;
+    if (!m_database) { setError(QStringLiteral("Database is not open."), error); return items; }
+    sqlite3_stmt *statement = nullptr;
+    const char *sql = "SELECT event_id, idempotency_key, target_component_id, route_id, reason_code, mailbox_depth "
+                      "FROM event_rejections ORDER BY id DESC LIMIT ?";
+    if (sqlite3_prepare_v2(m_database, sql, -1, &statement, nullptr) != SQLITE_OK
+        || sqlite3_bind_int(statement, 1, qMax(0, limit)) != SQLITE_OK)
+    { setError(sqliteError(), error); if (statement) sqlite3_finalize(statement); return items; }
+    while (sqlite3_step(statement) == SQLITE_ROW)
+    {
+        RejectionRecord item;
+        item.eventId = columnText(statement, 0);
+        item.idempotencyKey = columnText(statement, 1);
+        item.targetComponentId = columnText(statement, 2);
+        item.routeId = columnText(statement, 3);
+        item.reasonCode = columnText(statement, 4);
+        item.mailboxDepth = sqlite3_column_int64(statement, 5);
+        items.append(item);
+    }
+    sqlite3_finalize(statement);
+    return items;
+}
+
 QList<PersistedRuntimeLog> RuntimePersistence::runtimeLogs(int limit, QString *error) const
 {
     QList<PersistedRuntimeLog> items;

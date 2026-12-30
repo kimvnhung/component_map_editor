@@ -124,7 +124,71 @@ class tst_RuntimeProcessPhase5 : public QObject
 
 private slots:
     void grpcVerticalSliceThroughProcess();
+    void unsupportedRuntimeEventContractReportsDiagnostic();
+    void streamCancellationCompletesReader();
 };
+
+void tst_RuntimeProcessPhase5::streamCancellationCompletesReader()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const int port = 52500 + (QCoreApplication::applicationPid() % 400);
+    const QString address = QStringLiteral("127.0.0.1:%1").arg(port);
+    QProcess runtime;
+    RuntimeProcessGuard runtimeGuard(&runtime);
+    runtime.setProgram(QStringLiteral(COMPONENT_MAP_RUNTIME_PROCESS_EXECUTABLE));
+    runtime.setArguments({QStringLiteral("--address"), address,
+                          QStringLiteral("--database"), directory.filePath(QStringLiteral("runtime.sqlite")),
+                          QStringLiteral("--runtime-id"), QStringLiteral("cancel-runtime")});
+    runtime.start();
+    QVERIFY(runtime.waitForStarted(3000));
+    const auto channel = waitForRuntime(address);
+    QVERIFY(channel);
+    auto events = cme::runtime::v1::RuntimeEvents::NewStub(channel);
+    cme::runtime::v1::RuntimeEventSubscriptionRequest request;
+    request.set_subscriber_id("cancel-test");
+    request.add_supported_contract_versions("1.0");
+    request.set_requested_snapshot(true);
+    grpc::ClientContext context;
+    auto reader = events->SubscribeRuntimeEvents(&context, request);
+    cme::runtime::v1::RuntimeEventEnvelope envelope;
+    QVERIFY(reader->Read(&envelope));
+    context.TryCancel();
+    const grpc::Status status = reader->Finish();
+    QVERIFY(status.ok() || status.error_code() == grpc::StatusCode::CANCELLED);
+    QVERIFY(runtimeGuard.stop());
+}
+
+void tst_RuntimeProcessPhase5::unsupportedRuntimeEventContractReportsDiagnostic()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const int port = 52000 + (QCoreApplication::applicationPid() % 500);
+    const QString address = QStringLiteral("127.0.0.1:%1").arg(port);
+    QProcess runtime;
+    RuntimeProcessGuard runtimeGuard(&runtime);
+    runtime.setProgram(QStringLiteral(COMPONENT_MAP_RUNTIME_PROCESS_EXECUTABLE));
+    runtime.setArguments({QStringLiteral("--address"), address,
+                          QStringLiteral("--database"), directory.filePath(QStringLiteral("runtime.sqlite")),
+                          QStringLiteral("--runtime-id"), QStringLiteral("contract-runtime")});
+    runtime.start();
+    QVERIFY2(runtime.waitForStarted(3000), qPrintable(runtime.errorString()));
+    const auto channel = waitForRuntime(address);
+    QVERIFY(channel);
+    auto events = cme::runtime::v1::RuntimeEvents::NewStub(channel);
+    cme::runtime::v1::RuntimeEventSubscriptionRequest request;
+    request.set_subscriber_id("unsupported-version-test");
+    request.add_supported_contract_versions("9.9");
+    request.set_requested_snapshot(true);
+    grpc::ClientContext context;
+    auto reader = events->SubscribeRuntimeEvents(&context, request);
+    cme::runtime::v1::RuntimeEventEnvelope envelope;
+    QVERIFY(reader->Read(&envelope));
+    QCOMPARE(envelope.event_type(), cme::runtime::v1::RUNTIME_EVENT_TYPE_DIAGNOSTIC);
+    QCOMPARE(envelope.diagnostic().code(), std::string("UNSUPPORTED_CONTRACT_VERSION"));
+    reader->Finish();
+    QVERIFY(runtimeGuard.stop());
+}
 
 void tst_RuntimeProcessPhase5::grpcVerticalSliceThroughProcess()
 {
@@ -149,6 +213,19 @@ void tst_RuntimeProcessPhase5::grpcVerticalSliceThroughProcess()
     auto events = cme::runtime::v1::RuntimeEvents::NewStub(channel);
     auto query = cme::runtime::v1::RuntimeQuery::NewStub(channel);
 
+    cme::runtime::v1::RuntimeEventSubscriptionRequest subscriptionRequest;
+    subscriptionRequest.set_subscriber_id("phase5-test");
+    subscriptionRequest.add_supported_contract_versions("1.0");
+    subscriptionRequest.set_requested_snapshot(true);
+    grpc::ClientContext subscriptionContext;
+    subscriptionContext.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
+    auto eventReader = events->SubscribeRuntimeEvents(&subscriptionContext, subscriptionRequest);
+    cme::runtime::v1::RuntimeEventEnvelope streamEnvelope;
+    QVERIFY(eventReader->Read(&streamEnvelope));
+    QCOMPARE(streamEnvelope.event_type(), cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT);
+    QVERIFY(streamEnvelope.has_snapshot());
+    QCOMPARE(streamEnvelope.snapshot().runtime_status().runtime_id(), std::string("grpc-process-runtime"));
+
     cme::runtime::v1::DeployGraphRequest deployRequest;
     *deployRequest.mutable_graph() = graph();
     cme::runtime::v1::ControlResponse deployResponse;
@@ -161,6 +238,19 @@ void tst_RuntimeProcessPhase5::grpcVerticalSliceThroughProcess()
     grpc::ClientContext activateContext;
     QVERIFY(control->ActivateGraph(&activateContext, activateRequest, &activateResponse).ok());
     QVERIFY2(activateResponse.success(), qPrintable(QString::fromStdString(activateResponse.error_message())));
+
+    cme::runtime::v1::RuntimeEventSubscriptionRequest refreshRequest;
+    refreshRequest.set_subscriber_id("phase5-refresh");
+    refreshRequest.add_supported_contract_versions("1.0");
+    refreshRequest.set_requested_snapshot(true);
+    refreshRequest.set_force_fresh_snapshot(true);
+    grpc::ClientContext refreshContext;
+    auto refreshReader = events->SubscribeRuntimeEvents(&refreshContext, refreshRequest);
+    cme::runtime::v1::RuntimeEventEnvelope refreshedSnapshot;
+    QVERIFY(refreshReader->Read(&refreshedSnapshot));
+    QCOMPARE(refreshedSnapshot.event_type(), cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT);
+    QCOMPARE(refreshedSnapshot.snapshot().component_statuses_size(), 3);
+    refreshReader->Finish();
 
     cme::runtime::v1::EmptyRequest startRequest;
     cme::runtime::v1::ControlResponse startResponse;
@@ -178,6 +268,19 @@ void tst_RuntimeProcessPhase5::grpcVerticalSliceThroughProcess()
     grpc::ClientContext eventContext;
     QVERIFY(events->PublishEvent(&eventContext, eventRequest, &eventResponse).ok());
     QVERIFY(eventResponse.accepted());
+
+    bool sawExecution = false;
+    for (int attempt = 0; attempt < 4 && !sawExecution; ++attempt) {
+        cme::runtime::v1::RuntimeEventEnvelope liveEnvelope;
+        if (!eventReader->Read(&liveEnvelope))
+            break;
+        if (liveEnvelope.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_EXECUTION_EVENT
+            && liveEnvelope.execution_event().event_id() == "grpc-event-1") {
+            sawExecution = true;
+            QCOMPARE(liveEnvelope.execution_event().status(), std::string("accepted"));
+        }
+    }
+    QVERIFY(sawExecution);
 
     cme::runtime::v1::ComponentStatusRequest statusRequest;
     statusRequest.set_component_id("sink-01");

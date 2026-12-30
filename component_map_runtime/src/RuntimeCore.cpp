@@ -133,6 +133,16 @@ bool RuntimeEngine::backgroundExecution() const
     return m_backgroundExecution;
 }
 
+void RuntimeEngine::setObservationPublisher(std::function<void(const RuntimeEvent &)> publisher)
+{
+    m_observationPublisher = std::move(publisher);
+}
+
+void RuntimeEngine::setRejectionPublisher(std::function<void(const RejectionRecord &)> publisher)
+{
+    m_rejectionPublisher = std::move(publisher);
+}
+
 bool RuntimeEngine::submitToScheduler(const QString &actorId)
 {
     if (!m_scheduler)
@@ -301,6 +311,8 @@ bool RuntimeEngine::publish(const RuntimeEvent &event, RuntimeFailure *failure)
 
     ++m_dispatchedCount;
     const bool accepted = enqueueToActor(event, event.targetComponentId, QString(), failure);
+    if (accepted && m_observationPublisher)
+        m_observationPublisher(event);
     if (accepted && m_persistence)
     {
         QString persistenceError;
@@ -506,6 +518,8 @@ void RuntimeEngine::recordRejection(const RuntimeEvent &event,
                                  QStringLiteral("Runtime event rejected."));
     }
     ++m_rejectedCount;
+    if (m_rejectionPublisher)
+        m_rejectionPublisher(record);
 }
 
 void RuntimeEngine::recordFailure(const RuntimeFailure &failure, const QString &routeId)

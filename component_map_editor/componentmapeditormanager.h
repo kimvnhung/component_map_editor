@@ -14,7 +14,6 @@
 #include "component_map_runtime/GraphComponentPackageResolver.h"
 
 #include <QObject>
-#include <QTimer>
 #include <QString>
 
 #include <QVariantList>
@@ -26,6 +25,8 @@
 #include <memory>
 
 #include <vector>
+#include <QHash>
+#include <QSet>
 
 class ExtensionContractRegistry;
 
@@ -45,8 +46,13 @@ class ComponentMapEditorManager : public QObject
     Q_PROPERTY(QString runtimeLastError READ runtimeLastError NOTIFY runtimeStatusChanged)
     Q_PROPERTY(QString runtimeChannelState READ runtimeChannelState NOTIFY runtimeStatusChanged)
     Q_PROPERTY(bool runtimeConnected READ runtimeConnected NOTIFY runtimeStatusChanged)
+    Q_PROPERTY(bool deploymentInProgress READ deploymentInProgress NOTIFY deploymentInProgressChanged)
     Q_PROPERTY(QVariantList logRecords READ logRecords NOTIFY logRecordsChanged)
-    Q_PROPERTY(int runtimePollIntervalMs READ runtimePollIntervalMs WRITE setRuntimePollIntervalMs NOTIFY runtimePollIntervalMsChanged)
+    Q_PROPERTY(QVariantList runtimeEventHistoryRecords READ runtimeEventHistoryRecords NOTIFY runtimeEventHistoryRecordsChanged)
+    Q_PROPERTY(QVariantList runtimeRejectionRecords READ runtimeRejectionRecords NOTIFY runtimeRejectionRecordsChanged)
+    Q_PROPERTY(QVariantMap runtimeComponentStatuses READ runtimeComponentStatuses NOTIFY runtimeComponentStatusesChanged)
+    // Values: disconnected, connecting, synchronizing, live, degraded, stopping.
+    Q_PROPERTY(QString runtimeStreamState READ runtimeStreamState NOTIFY runtimeStreamStateChanged)
 public:
     ComponentMapEditorManager(QObject *parent = nullptr);
     explicit ComponentMapEditorManager(const QString &packageStorePath, QObject *parent = nullptr);
@@ -66,16 +72,21 @@ public:
     QString runtimeLastError() const { return m_runtimeLastError; }
     QString runtimeChannelState() const;
     bool runtimeConnected() const;
-    int runtimePollIntervalMs() const { return m_runtimePollIntervalMs; }
-    void setRuntimePollIntervalMs(int intervalMs);
+    QString runtimeStreamState() const { return m_runtimeStreamState; }
+    bool deploymentInProgress() const { return m_deploymentInProgress; }
 
     Q_INVOKABLE bool reconnectRuntime();
 public:
     Q_INVOKABLE void reloadComponentTypes();
     Q_INVOKABLE bool refreshRuntimeCatalog();
 
+    // Explicit refresh preserves the request/response compatibility API; runtime panels
+    // consume the shared streamed model and must not create their own observation loops.
     Q_INVOKABLE bool refreshRuntimeStatus();
     QVariantList runtimeCatalog() const { return m_runtimeCatalog; }
+    QVariantList runtimeEventHistoryRecords() const { return m_runtimeEventHistoryRecords; }
+    QVariantList runtimeRejectionRecords() const { return m_runtimeRejectionRecords; }
+    QVariantMap runtimeComponentStatuses() const { return m_runtimeComponentStatuses; }
     Q_INVOKABLE bool deployAndActivate(GraphModel *graph, const QString &graphVersion);
     Q_INVOKABLE bool startRuntime();
     Q_INVOKABLE bool stopRuntime();
@@ -109,10 +120,17 @@ public:
 signals:
     void runtimeAddressChanged();
     void runtimeStatusChanged();
-    void runtimePollIntervalMsChanged();
+    void runtimeEventReceived();
+    void runtimeEventHistoryRecordsChanged();
+    void runtimeRejectionRecordsChanged();
+    void runtimeComponentStatusesChanged();
+    void runtimeStreamStateChanged();
+    void deploymentInProgressChanged();
     void logRecordsChanged();
 
 private:
+    void applyRuntimeEvent(const cme::runtime::v1::RuntimeEventEnvelope &event);
+    void applyRuntimeSnapshot(const cme::runtime::v1::RuntimeEventSnapshot &snapshot);
     std::unique_ptr<ExtensionContractRegistry> m_extensionContracts{nullptr};
 
     ExtensionStartupLoader *m_extensionStartupLoader = nullptr;
@@ -125,11 +143,16 @@ private:
     QString m_runtimeStatus{QStringLiteral("unknown")};
     QString m_runtimeActiveGraphVersion{};
     QString m_runtimeLastError{};
+    QString m_runtimeStreamState{QStringLiteral("connecting")};
     QVariantList m_runtimeCatalog;
-    int m_runtimePollIntervalMs = 2000;
+    QVariantList m_runtimeEventHistoryRecords;
+    QVariantList m_runtimeRejectionRecords;
+    QVariantMap m_runtimeComponentStatuses;
+    bool m_deploymentInProgress = false;
     LogSessionStore m_logStore;
-    QTimer *m_runtimePollTimer = nullptr;
     LogSinkId m_logSinkId = 0;
+    uint64_t m_lastRuntimeStreamSequence = 0;
+    QSet<QString> m_runtimeEventIds;
 
     cme::runtime::GraphComponentPackageStore m_packageStore;
     QHash<QString, QString> m_packageDeploymentPins;

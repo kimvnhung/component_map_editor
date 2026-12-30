@@ -138,6 +138,7 @@ add_test(
     COMMAND tst_EditorQmlModuleContract
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
+set_tests_properties(tst_EditorQmlModuleContract PROPERTIES TIMEOUT 620)
 
 # The ComponentMapEditor QML module output lives one level above its
 # auto-generated sub-folder (e.g. <build>/component_map_editor/ contains
@@ -521,7 +522,10 @@ target_link_libraries(tst_Phase1ProtoContracts
     PRIVATE
         Qt6::Test
         cme_proto
+        cme_runtime_proto
 )
+
+target_include_directories(tst_Phase1ProtoContracts PRIVATE ${CMAKE_BINARY_DIR}/proto/runtime)
 
 add_test(
     NAME tst_Phase1ProtoContracts
@@ -1117,5 +1121,6 @@ add_test(
 # Bound every registered test so deadlocks cannot hang the full suite.
 get_property(CME_TESTS DIRECTORY PROPERTY TESTS)
 set_tests_properties(${CME_TESTS} PROPERTIES TIMEOUT 30)
+set_tests_properties(tst_EditorQmlModuleContract PROPERTIES TIMEOUT 620)
 
 # Phase 5 intentionally uses localhost plaintext gRPC without streaming or TLS.

@@ -1,6 +1,10 @@
 #include "component_map_runtime/RuntimeGrpcServer.h"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
+#include <QDateTime>
+#include <QSet>
 
 namespace
 {
@@ -46,6 +50,38 @@ RuntimeGrpcServer::RuntimeGrpcServer(RuntimeEngine *engine,
         });
     }
     m_logSinkId = log_add_sink([this](const LogRecord &record) { publishLog(record); });
+    if (m_engine) {
+        m_engine->setObservationPublisher([this](const RuntimeEvent &event) {
+            RuntimeEventEnvelope envelope;
+            envelope.set_contract_version("1.0");
+            envelope.set_event_type(RUNTIME_EVENT_TYPE_EXECUTION_EVENT);
+            envelope.set_occurred_at_unix_ms(QDateTime::currentMSecsSinceEpoch());
+            auto *execution = envelope.mutable_execution_event();
+            execution->set_event_id(event.eventId.toStdString());
+            execution->set_status("accepted");
+            publishRuntimeEvent(std::move(envelope));
+        });
+        m_engine->setRejectionPublisher([this](const RejectionRecord &record) {
+            RuntimeEventEnvelope envelope;
+            envelope.set_contract_version("1.0");
+            envelope.set_event_type(RUNTIME_EVENT_TYPE_REJECTION);
+            envelope.set_occurred_at_unix_ms(QDateTime::currentMSecsSinceEpoch());
+            auto *rejection = envelope.mutable_rejection();
+            rejection->set_event_id(record.eventId.toStdString());
+            rejection->set_idempotency_key(record.idempotencyKey.toStdString());
+            rejection->set_target_component_id(record.targetComponentId.toStdString());
+            rejection->set_route_id(record.routeId.toStdString());
+            rejection->set_reason_code(record.reasonCode.toStdString());
+            rejection->set_mailbox_depth(record.mailboxDepth);
+            {
+                std::lock_guard lock(m_runtimeEventSubscribersMutex);
+                if (m_runtimeEventRejections.size() == 50)
+                    m_runtimeEventRejections.pop_front();
+                m_runtimeEventRejections.push_back(*rejection);
+            }
+            publishRuntimeEvent(std::move(envelope));
+        });
+    }
 }
 
 RuntimeGrpcServer::~RuntimeGrpcServer()
@@ -78,8 +114,59 @@ bool RuntimeGrpcServer::start(const QString &address, QString *error)
     return true;
 }
 
+void RuntimeGrpcServer::publishRuntimeEvent(RuntimeEventEnvelope event)
+{
+    std::lock_guard subscribersLock(m_runtimeEventSubscribersMutex);
+    event.set_stream_sequence(m_runtimeEventSequence++);
+    if (event.event_id().empty())
+        event.set_event_id(QStringLiteral("runtime-event-%1").arg(event.stream_sequence()).toStdString());
+    for (const auto &subscriber : m_runtimeEventSubscribers) {
+        {
+            std::lock_guard lock(subscriber->mutex);
+            if (!subscriber->closed) {
+                constexpr size_t maxQueueSize = 512;
+                if (subscriber->events.size() >= maxQueueSize) {
+                    subscriber->events.pop_front();
+                    RuntimeEventEnvelope diagnostic;
+                    diagnostic.set_contract_version("1.0");
+                    diagnostic.set_stream_sequence(m_runtimeEventSequence++);
+                    diagnostic.set_event_id(QStringLiteral("overflow-%1").arg(diagnostic.stream_sequence()).toStdString());
+                    diagnostic.set_event_type(RUNTIME_EVENT_TYPE_DIAGNOSTIC);
+                    diagnostic.set_occurred_at_unix_ms(QDateTime::currentMSecsSinceEpoch());
+                    diagnostic.mutable_diagnostic()->set_code("BUFFER_OVERFLOW");
+                    diagnostic.mutable_diagnostic()->set_severity("warning");
+                    diagnostic.mutable_diagnostic()->set_message("Runtime event buffer overflow; oldest event was dropped.");
+                    subscriber->events.push_back(std::move(diagnostic));
+                    if (subscriber->events.size() >= maxQueueSize)
+                        subscriber->events.pop_front();
+                }
+                subscriber->events.push_back(event);
+            }
+        }
+        subscriber->condition.notify_one();
+    }
+}
+
+void RuntimeGrpcServer::publishRuntimeLog(const LogRecord &record)
+{
+    RuntimeEventEnvelope envelope;
+    envelope.set_contract_version("1.0");
+    envelope.set_event_type(RUNTIME_EVENT_TYPE_RUNTIME_LOG);
+    envelope.set_occurred_at_unix_ms(record.timestamp_ms);
+    auto *log = envelope.mutable_runtime_log();
+    log->set_timestamp_ms(record.timestamp_ms);
+    log->set_level(record.level);
+    log->set_source(record.source);
+    log->set_code(record.code);
+    log->set_message(record.message);
+    log->set_context(record.context);
+    log->set_sequence(record.sequence);
+    publishRuntimeEvent(std::move(envelope));
+}
+
 void RuntimeGrpcServer::publishLog(const LogRecord &record)
 {
+    publishRuntimeLog(record);
     std::lock_guard subscribersLock(m_logSubscribersMutex);
     for (const auto &subscriber : m_logSubscribers) {
         {
@@ -101,14 +188,26 @@ void RuntimeGrpcServer::shutdown()
             subscriber->condition.notify_one();
         }
     }
+    {
+        std::lock_guard subscribersLock(m_runtimeEventSubscribersMutex);
+        for (const auto &subscriber : m_runtimeEventSubscribers) {
+            std::lock_guard lock(subscriber->mutex);
+            subscriber->closed = true;
+            subscriber->condition.notify_one();
+        }
+    }
     if (m_server)
     {
         m_server->Shutdown();
         m_server->Wait();
         m_server.reset();
     }
-    std::lock_guard subscribersLock(m_logSubscribersMutex);
-    m_logSubscribers.clear();
+    {
+        std::lock_guard subscribersLock(m_logSubscribersMutex);
+        m_logSubscribers.clear();
+    }
+    std::lock_guard subscribersLock(m_runtimeEventSubscribersMutex);
+    m_runtimeEventSubscribers.clear();
 }
 
 bool RuntimeGrpcServer::isRunning() const
@@ -200,6 +299,152 @@ grpc::Status RuntimeGrpcServer::ControlService::GetRuntimeStatus(
     return grpc::Status::OK;
 }
 
+grpc::Status RuntimeGrpcServer::EventService::SubscribeRuntimeEvents(
+    grpc::ServerContext *context, const RuntimeEventSubscriptionRequest *request,
+    grpc::ServerWriter<RuntimeEventEnvelope> *writer)
+{
+    if (!request->requested_snapshot())
+    {
+        RuntimeEventEnvelope diagnostic;
+        diagnostic.set_contract_version("1.0");
+        diagnostic.set_stream_sequence(1);
+        diagnostic.set_event_id("contract-error");
+        diagnostic.set_event_type(RUNTIME_EVENT_TYPE_DIAGNOSTIC);
+        diagnostic.mutable_diagnostic()->set_code("SNAPSHOT_REQUIRED");
+        diagnostic.mutable_diagnostic()->set_severity("error");
+        diagnostic.mutable_diagnostic()->set_message("A runtime event subscription must request a snapshot.");
+        writer->Write(diagnostic);
+        return grpc::Status::OK;
+    }
+
+    bool supported = false;
+    for (const auto &version : request->supported_contract_versions())
+        supported = supported || version == "1.0";
+    if (!supported)
+    {
+        RuntimeEventEnvelope diagnostic;
+        diagnostic.set_contract_version("1.0");
+        diagnostic.set_stream_sequence(1);
+        diagnostic.set_event_id("contract-error");
+        diagnostic.set_event_type(RUNTIME_EVENT_TYPE_DIAGNOSTIC);
+        diagnostic.mutable_diagnostic()->set_code("UNSUPPORTED_CONTRACT_VERSION");
+        diagnostic.mutable_diagnostic()->set_severity("error");
+        diagnostic.mutable_diagnostic()->set_message("No mutually supported runtime event contract version.");
+        writer->Write(diagnostic);
+        return grpc::Status::OK;
+    }
+
+    RuntimeEventEnvelope snapshot;
+    snapshot.set_contract_version("1.0");
+    snapshot.set_event_id(QStringLiteral("snapshot-%1").arg(m_owner->m_runtimeEventSequence).toStdString());
+    snapshot.set_event_type(RUNTIME_EVENT_TYPE_SNAPSHOT);
+    snapshot.set_occurred_at_unix_ms(QDateTime::currentMSecsSinceEpoch());
+    auto *status = snapshot.mutable_snapshot()->mutable_runtime_status();
+    status->set_success(true);
+    status->set_status(m_owner->m_runtimeService->status());
+    status->set_runtime_id(m_owner->m_runtimeService->descriptor().runtime_id());
+    status->set_protocol_version(m_owner->m_runtimeService->descriptor().protocol_version());
+    if (m_owner->m_deploymentManager->hasActiveGraph()) {
+        const auto &graph = m_owner->m_deploymentManager->activeGraph();
+        status->set_graph_version(graph.graph_version());
+        for (const auto &component : graph.components()) {
+            cme::runtime::v1::ComponentStatusResponse componentStatus;
+            const QString id = QString::fromStdString(component.instance_id());
+            componentStatus.set_component_id(component.instance_id());
+            componentStatus.set_component_type(component.component_type());
+            componentStatus.set_found(m_owner->m_engine->stateStore().contains(id)
+                                      || m_owner->m_engine->actorStatus(id) != ActorStatus::Stopped);
+            componentStatus.set_status(QString::number(static_cast<int>(m_owner->m_engine->actorStatus(id))).toStdString());
+            componentStatus.set_mailbox_depth(m_owner->m_engine->mailboxDepth(id));
+            const QByteArray state = m_owner->m_engine->componentState(id);
+            componentStatus.set_state(state.constData(), state.size());
+            *snapshot.mutable_snapshot()->add_component_statuses() = componentStatus;
+        }
+    }
+    QSet<std::string> snapshotRejectionIds;
+    {
+        std::lock_guard lock(m_owner->m_runtimeEventSubscribersMutex);
+        for (const auto &item : m_owner->m_runtimeEventRejections) {
+            *snapshot.mutable_snapshot()->mutable_rejections()->add_items() = item;
+            snapshotRejectionIds.insert(item.event_id());
+        }
+    }
+    if (m_owner->m_persistence) {
+        QString error;
+        const auto persistedRejections = m_owner->m_persistence->rejections(50, &error);
+        for (const auto &item : persistedRejections) {
+            if (snapshotRejectionIds.contains(item.eventId.toStdString()))
+                continue;
+            auto *out = snapshot.mutable_snapshot()->mutable_rejections()->add_items();
+            out->set_event_id(item.eventId.toStdString());
+            out->set_idempotency_key(item.idempotencyKey.toStdString());
+            out->set_target_component_id(item.targetComponentId.toStdString());
+            out->set_route_id(item.routeId.toStdString());
+            out->set_reason_code(item.reasonCode.toStdString());
+            out->set_mailbox_depth(item.mailboxDepth);
+        }
+
+        const auto history = m_owner->m_persistence->eventHistory(50, &error);
+        for (const auto &item : history) {
+            auto *out = snapshot.mutable_snapshot()->mutable_event_history()->add_items();
+            out->set_event_id(item.eventId.toStdString());
+            out->set_status(item.status.toStdString());
+            out->set_failure_code(item.failureCode.toStdString());
+            out->set_failure_message(item.failureMessage.toStdString());
+            out->set_created_at(item.createdAt);
+        }
+        const auto logs = m_owner->m_persistence->runtimeLogs(50, &error);
+        for (const auto &item : logs) {
+            auto *out = snapshot.mutable_snapshot()->mutable_runtime_logs()->add_items();
+            out->set_level(item.level.toStdString());
+            out->set_code(item.code.toStdString());
+            out->set_message(item.message.toStdString());
+            out->set_created_at(item.createdAt);
+        }
+    }
+    if (request->force_fresh_snapshot()) {
+        snapshot.set_stream_sequence(1);
+        if (!writer->Write(snapshot))
+            return grpc::Status::OK;
+        return grpc::Status::OK;
+    }
+
+    auto subscriber = std::make_shared<RuntimeGrpcServer::RuntimeEventSubscriber>();
+    {
+        std::lock_guard lock(m_owner->m_runtimeEventSubscribersMutex);
+        snapshot.set_stream_sequence(m_owner->m_runtimeEventSequence++);
+        snapshot.set_event_id(QStringLiteral("snapshot-%1").arg(snapshot.stream_sequence()).toStdString());
+        m_owner->m_runtimeEventSubscribers.push_back(subscriber);
+    }
+    if (!writer->Write(snapshot)) {
+        std::lock_guard lock(m_owner->m_runtimeEventSubscribersMutex);
+        auto &subscribers = m_owner->m_runtimeEventSubscribers;
+        subscribers.erase(std::remove(subscribers.begin(), subscribers.end(), subscriber), subscribers.end());
+        return grpc::Status::OK;
+    }
+    while (!context->IsCancelled()) {
+        RuntimeEventEnvelope event;
+        {
+            std::unique_lock lock(subscriber->mutex);
+            subscriber->condition.wait(lock, [&] {
+                return subscriber->closed || !subscriber->events.empty() || context->IsCancelled();
+            });
+            if (subscriber->closed || context->IsCancelled())
+                break;
+            event = std::move(subscriber->events.front());
+            subscriber->events.pop_front();
+        }
+        if (!writer->Write(event))
+            break;
+    }
+    {
+        std::lock_guard lock(m_owner->m_runtimeEventSubscribersMutex);
+        auto &subscribers = m_owner->m_runtimeEventSubscribers;
+        subscribers.erase(std::remove(subscribers.begin(), subscribers.end(), subscriber), subscribers.end());
+    }
+    return grpc::Status::OK;
+}
+
 grpc::Status RuntimeGrpcServer::EventService::SubscribeRuntimeLogs(
     grpc::ServerContext *context, const LogSubscriptionRequest *,
     grpc::ServerWriter<RuntimeLogRecord> *writer)
@@ -263,6 +508,7 @@ grpc::Status RuntimeGrpcServer::EventService::PublishEvent(
         m_owner->m_engine->processAll();
     else
         m_owner->m_engine->waitForIdle(5000);
+
     response->set_accepted(true);
     response->set_duplicate(false);
     return grpc::Status::OK;
@@ -552,9 +798,24 @@ grpc::Status RuntimeGrpcServer::QueryService::ListRuntimeLogs(
 }
 
 grpc::Status RuntimeGrpcServer::QueryService::ListRejections(
-    grpc::ServerContext *, const QueryRequest *, RejectionsResponse *)
+    grpc::ServerContext *, const QueryRequest *request, RejectionsResponse *response)
 {
-    return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "Rejection listing is not exposed yet.");
+    if (!m_owner->m_persistence)
+        return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Persistence is not configured.");
+    QString error;
+    const auto items = m_owner->m_persistence->rejections(request->limit() > 0 ? request->limit() : 100, &error);
+    if (!error.isEmpty())
+        return grpc::Status(grpc::StatusCode::INTERNAL, error.toStdString());
+    for (const auto &item : items) {
+        auto *output = response->add_items();
+        output->set_event_id(item.eventId.toStdString());
+        output->set_idempotency_key(item.idempotencyKey.toStdString());
+        output->set_target_component_id(item.targetComponentId.toStdString());
+        output->set_route_id(item.routeId.toStdString());
+        output->set_reason_code(item.reasonCode.toStdString());
+        output->set_mailbox_depth(item.mailboxDepth);
+    }
+    return grpc::Status::OK;
 }
 
 } // namespace cme::runtime

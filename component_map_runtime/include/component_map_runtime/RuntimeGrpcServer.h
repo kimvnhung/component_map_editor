@@ -63,6 +63,9 @@ private:
         grpc::Status SubscribeRuntimeLogs(
             grpc::ServerContext *, const cme::runtime::v1::LogSubscriptionRequest *,
             grpc::ServerWriter<cme::runtime::v1::RuntimeLogRecord> *) override;
+        grpc::Status SubscribeRuntimeEvents(
+            grpc::ServerContext *, const cme::runtime::v1::RuntimeEventSubscriptionRequest *,
+            grpc::ServerWriter<cme::runtime::v1::RuntimeEventEnvelope> *) override;
     private:
         RuntimeGrpcServer *m_owner;
     };
@@ -94,6 +97,8 @@ private:
     RuntimePersistence *m_persistence;
     ComponentCatalog *m_catalog = nullptr;
     void publishLog(const LogRecord &record);
+    void publishRuntimeLog(const LogRecord &record);
+    void publishRuntimeEvent(cme::runtime::v1::RuntimeEventEnvelope event);
 
     ControlService m_controlService;
     EventService m_eventService;
@@ -107,6 +112,16 @@ private:
     };
     std::mutex m_logSubscribersMutex;
     std::vector<std::shared_ptr<LogSubscriber>> m_logSubscribers;
+    struct RuntimeEventSubscriber {
+        std::mutex mutex;
+        std::condition_variable condition;
+        std::deque<cme::runtime::v1::RuntimeEventEnvelope> events;
+        bool closed = false;
+    };
+    std::mutex m_runtimeEventSubscribersMutex;
+    std::vector<std::shared_ptr<RuntimeEventSubscriber>> m_runtimeEventSubscribers;
+    uint64_t m_runtimeEventSequence = 1;
+    std::deque<cme::runtime::v1::RejectionItem> m_runtimeEventRejections;
     LogSinkId m_logSinkId = 0;
 };
 

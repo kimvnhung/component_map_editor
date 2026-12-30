@@ -1,9 +1,15 @@
 #include <QtTest>
+#include <QMutex>
+#include <QWaitCondition>
 
 #include <control.grpc.pb.h>
 #include <event.grpc.pb.h>
 #include <query.grpc.pb.h>
 #include <grpcpp/grpcpp.h>
+
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 #include "RuntimeClient.h"
 
@@ -70,7 +76,32 @@ public:
         return grpc::Status::OK;
     }
 
+    grpc::Status SubscribeRuntimeEvents(
+        grpc::ServerContext *context,
+        const cme::runtime::v1::RuntimeEventSubscriptionRequest *request,
+        grpc::ServerWriter<cme::runtime::v1::RuntimeEventEnvelope> *writer) override
+    {
+        ++subscriptionCount;
+        if (request->force_fresh_snapshot())
+            ++freshSnapshotCount;
+        if (!request->requested_snapshot())
+            return grpc::Status(grpc::StatusCode::INVALID_ARGUMENT, "snapshot required");
+        cme::runtime::v1::RuntimeEventEnvelope snapshot;
+        snapshot.set_contract_version("1.0");
+        snapshot.set_stream_sequence(subscriptionCount);
+        snapshot.set_event_id("snapshot-" + std::to_string(subscriptionCount));
+        snapshot.set_event_type(cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT);
+        snapshot.mutable_snapshot()->mutable_runtime_status()->set_runtime_id("fake-runtime");
+        if (!writer->Write(snapshot))
+            return grpc::Status::OK;
+        while (!context->IsCancelled())
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return grpc::Status::OK;
+    }
+
     QString eventId;
+    std::atomic_int subscriptionCount{0};
+    std::atomic_int freshSnapshotCount{0};
 };
 
 class FakeQuery final : public cme::runtime::v1::RuntimeQuery::Service
@@ -171,7 +202,38 @@ private slots:
     void mapsDeploymentDiagnosticsWithStablePaths();
     void normalizesDiagnosticCodes();
     void mapsDiscoveryLifecycleEvents();
+    void unifiedStreamDeliversSnapshotAndCancels();
 };
+
+void RuntimeClientTests::unifiedStreamDeliversSnapshotAndCancels()
+{
+    FakeServer server;
+    QVERIFY(server.server != nullptr);
+    cme::editor::RuntimeClient client(server.address());
+    QMutex mutex;
+    QWaitCondition received;
+    bool sawSnapshot = false;
+    QString runtimeId;
+    QString error;
+    QVERIFY(client.subscribeRuntimeEvents([&](const cme::runtime::v1::RuntimeEventEnvelope &event) {
+        QMutexLocker lock(&mutex);
+        if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT) {
+            sawSnapshot = true;
+            runtimeId = QString::fromStdString(event.snapshot().runtime_status().runtime_id());
+            received.wakeAll();
+        }
+    }, &error));
+    {
+        QMutexLocker lock(&mutex);
+        QVERIFY(received.wait(&mutex, 2000) && sawSnapshot);
+    }
+    QCOMPARE(runtimeId, QStringLiteral("fake-runtime"));
+    QVERIFY(client.requestRuntimeSnapshot(&error));
+    QCOMPARE(server.events.freshSnapshotCount.load(), 1);
+    QCOMPARE(server.events.subscriptionCount.load(), 2);
+    client.stopRuntimeEventSubscription();
+    QVERIFY(server.events.subscriptionCount.load() >= 1);
+}
 
 void RuntimeClientTests::mapsDiscoveryLifecycleEvents()
 {

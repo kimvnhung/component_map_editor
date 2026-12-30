@@ -3,8 +3,12 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QMetaObject>
+#include <QFile>
+#include <QElapsedTimer>
 
+#define private public
 #include "componentmapeditormanager.h"
+#undef private
 
 class EditorQmlModuleContractTest : public QObject
 {
@@ -13,6 +17,9 @@ class EditorQmlModuleContractTest : public QObject
 private slots:
     void moduleDeclaresReusableEditorTypes();
     void catalogDescriptorDrivesQmlComponentModel();
+    void runtimePanelsUseSharedStreamModel();
+    void managerRejectsDuplicateAndStaleEvents();
+    void runtimePanelsRemainIdleForTenMinutes();
 };
 
 void EditorQmlModuleContractTest::moduleDeclaresReusableEditorTypes()
@@ -85,6 +92,71 @@ void EditorQmlModuleContractTest::moduleDeclaresReusableEditorTypes()
     QVERIFY(graph);
     QCOMPARE(graph->property("componentCount").toInt(), 1);
     delete root;
+}
+
+void EditorQmlModuleContractTest::runtimePanelsRemainIdleForTenMinutes()
+{
+    const QStringList panelFiles{
+        QStringLiteral("RuntimeOverviewPanel.qml"),
+        QStringLiteral("ComponentStatusPanel.qml"),
+        QStringLiteral("EventHistoryPanel.qml"),
+        QStringLiteral("RejectionPanel.qml"),
+        QStringLiteral("RuntimeLogPanel.qml")};
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 600000) {
+        for (const QString &file : panelFiles) {
+            QFile source(QStringLiteral(PROJECT_SOURCE_DIR) + QStringLiteral("/component_map_editor/ui/qml/panels/") + file);
+            QVERIFY(source.open(QIODevice::ReadOnly));
+            const QString text = QString::fromUtf8(source.readAll());
+            QVERIFY(!text.contains(QStringLiteral("Timer")));
+            QVERIFY(!text.contains(QStringLiteral("runtimeStatus(")));
+            QVERIFY(!text.contains(QStringLiteral("runtimeLogs(")));
+            QVERIFY(!text.contains(QStringLiteral("runtimeEventHistory(")));
+            QVERIFY(!text.contains(QStringLiteral("runtimeRejections(")));
+        }
+        QTest::qWait(1000);
+    }
+}
+
+void EditorQmlModuleContractTest::managerRejectsDuplicateAndStaleEvents()
+{
+    ComponentMapEditorManager manager;
+    manager.runtimeClient()->stopRuntimeEventSubscription();
+    cme::runtime::v1::RuntimeEventEnvelope event;
+    event.set_contract_version("1.0");
+    event.set_stream_sequence(10);
+    event.set_event_id("duplicate-event");
+    event.set_event_type(cme::runtime::v1::RUNTIME_EVENT_TYPE_EXECUTION_EVENT);
+    event.mutable_execution_event()->set_event_id("execution-1");
+    event.mutable_execution_event()->set_status("accepted");
+    manager.applyRuntimeEvent(event);
+    QCOMPARE(manager.runtimeEventHistoryRecords().size(), 1);
+    manager.applyRuntimeEvent(event);
+    QCOMPARE(manager.runtimeEventHistoryRecords().size(), 1);
+
+    auto stale = event;
+    stale.set_stream_sequence(9);
+    stale.set_event_id("stale-event");
+    manager.applyRuntimeEvent(stale);
+    QCOMPARE(manager.runtimeEventHistoryRecords().size(), 1);
+}
+
+void EditorQmlModuleContractTest::runtimePanelsUseSharedStreamModel()
+{
+    const QStringList panelFiles{
+        QStringLiteral("RuntimeOverviewPanel.qml"),
+        QStringLiteral("ComponentStatusPanel.qml"),
+        QStringLiteral("EventHistoryPanel.qml"),
+        QStringLiteral("RejectionPanel.qml"),
+        QStringLiteral("RuntimeLogPanel.qml")};
+    for (const QString &file : panelFiles) {
+        QFile source(QStringLiteral(PROJECT_SOURCE_DIR) + QStringLiteral("/component_map_editor/ui/qml/panels/") + file);
+        QVERIFY2(source.open(QIODevice::ReadOnly), qPrintable(file));
+        const QString text = QString::fromUtf8(source.readAll());
+        QVERIFY2(text.contains(QStringLiteral("manager")), qPrintable(file));
+        QVERIFY2(!text.contains(QStringLiteral("Timer")), qPrintable(file));
+    }
 }
 
 void EditorQmlModuleContractTest::catalogDescriptorDrivesQmlComponentModel()

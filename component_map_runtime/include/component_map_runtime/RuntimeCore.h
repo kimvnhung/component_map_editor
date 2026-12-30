@@ -8,6 +8,7 @@
 #include <QHash>
 #include <QList>
 #include <memory>
+#include <functional>
 #include <QMutex>
 #include <QQueue>
 #include <QString>
@@ -111,6 +112,8 @@ public:
     qsizetype rejectedCount() const;
     bool isRunning() const;
     bool recover(QString *error = nullptr);
+    void setObservationPublisher(std::function<void(const RuntimeEvent &)> publisher);
+    void setRejectionPublisher(std::function<void(const RejectionRecord &)> publisher);
 
 private:
     struct Actor
@@ -156,6 +159,8 @@ private:
     std::unique_ptr<RuntimeActorScheduler> m_scheduler;
     bool m_backgroundExecution = false;
     bool m_running = false;
+    std::function<void(const RuntimeEvent &)> m_observationPublisher;
+    std::function<void(const RejectionRecord &)> m_rejectionPublisher;
 };
 
 } // namespace cme::runtime
