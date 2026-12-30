@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QString>
 #include <deployment.pb.h>
+#include <functional>
 #include <memory>
 
 struct sqlite3;
@@ -150,6 +151,8 @@ public:
     QString runtimeStatus(QString *error = nullptr) const;
     bool recordRejection(const RejectionRecord &record, QString *error = nullptr);
     bool recordFailure(const FailureRecord &record, QString *error = nullptr);
+    using RuntimeLogPublisher = std::function<void(const PersistedRuntimeLog &)>;
+    void setRuntimeLogPublisher(RuntimeLogPublisher publisher);
     bool recordLog(const QString &level, const QString &code,
                    const QString &message, QString *error = nullptr);
     bool recordDiscoveryLifecycleEvent(const DiscoveryEvent &event,
@@ -176,6 +179,7 @@ private:
     sqlite3 *m_database = nullptr;
     QString m_databasePath;
     QString m_runtimeId;
+    RuntimeLogPublisher m_runtimeLogPublisher;
 };
 
 } // namespace cme::runtime

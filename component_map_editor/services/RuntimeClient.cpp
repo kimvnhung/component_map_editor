@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <QRegularExpression>
+#include <QMetaType>
 
 namespace
 {
@@ -42,6 +43,11 @@ QString runtimeChannelStateName(RuntimeChannelState state)
 RuntimeClient::RuntimeClient(const QString &address)
     : m_address(address.trimmed())
 {
+}
+
+RuntimeClient::~RuntimeClient()
+{
+    stopRuntimeLogSubscription();
 }
 
 QString RuntimeClient::address() const
@@ -96,6 +102,7 @@ bool RuntimeClient::reconnect(QString *error) const
 
 void RuntimeClient::cancelPendingCalls() const
 {
+    stopRuntimeLogSubscription();
     m_channel.reset();
     m_control.reset();
     m_events.reset();
@@ -558,6 +565,59 @@ bool RuntimeClient::runtimeLogs(int limit,
     grpc::ClientContext context;
     configureContext(&context);
     return checkRpc(m_query->ListRuntimeLogs(&context, request, response), error);
+}
+
+bool RuntimeClient::subscribeRuntimeLogs(RuntimeLogCallback callback, QString *error) const
+{
+    std::lock_guard subscriptionLock(m_logSubscriptionMutex);
+    if (m_logSubscriptionThread.joinable()) {
+        clearError(error);
+        return true;
+    }
+    if (!callback) { setError(error, QStringLiteral("Runtime log callback must not be empty.")); return false; }
+    if (!checkAddress(error)) return false;
+    rebuildStubs();
+    m_logSubscriptionCancelled = std::make_shared<std::atomic_bool>(false);
+    const auto cancelled = m_logSubscriptionCancelled;
+    const QString address = m_address;
+    m_logSubscriptionContext = std::make_shared<grpc::ClientContext>();
+    const auto contextHolder = m_logSubscriptionContext;
+    m_logSubscriptionThread = std::thread([address, cancelled, contextHolder, callback] {
+        auto channel = grpc::CreateChannel(address.toStdString(), grpc::InsecureChannelCredentials());
+        auto stub = cme::runtime::v1::RuntimeEvents::NewStub(channel);
+        grpc::ClientContext &context = *contextHolder;
+        cme::runtime::v1::LogSubscriptionRequest request;
+        request.set_subscriber_id("editor");
+        auto reader = stub->SubscribeRuntimeLogs(&context, request);
+        cme::runtime::v1::RuntimeLogRecord item;
+        while (!cancelled->load() && reader->Read(&item)) {
+            LogRecord record;
+            record.timestamp_ms = item.timestamp_ms();
+            record.sequence = item.sequence();
+            record.level = item.level();
+            record.source = item.source();
+            record.code = item.code();
+            record.context = item.context();
+            record.message = item.message();
+            callback(record);
+        }
+        context.TryCancel();
+        reader->Finish();
+    });
+    clearError(error);
+    return true;
+}
+
+void RuntimeClient::stopRuntimeLogSubscription() const
+{
+    std::lock_guard subscriptionLock(m_logSubscriptionMutex);
+    if (m_logSubscriptionCancelled)
+        m_logSubscriptionCancelled->store(true);
+    if (m_logSubscriptionContext)
+        m_logSubscriptionContext->TryCancel();
+    if (m_logSubscriptionThread.joinable())
+        m_logSubscriptionThread.join();
+    m_logSubscriptionCancelled.reset();
 }
 
 bool RuntimeClient::rejections(int limit,

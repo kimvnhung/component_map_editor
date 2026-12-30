@@ -9,7 +9,6 @@ ScrollView {
     property var graph
     property var selectedStatus: ({})
     property var history: []
-    property var logs: []
     property var rejections: []
     clip: true
 
@@ -30,7 +29,6 @@ ScrollView {
             status: root.selectedStatus
         }
         EventHistoryPanel { manager: editorManager; entries: root.history }
-        RuntimeLogPanel { manager: editorManager; entries: root.logs }
         RejectionPanel { manager: editorManager; entries: root.rejections }
 
         Label {
@@ -51,7 +49,6 @@ ScrollView {
                 return;
             editorManager.refreshRuntimeStatus();
             root.history = editorManager.runtimeEventHistory(50);
-            root.logs = editorManager.runtimeLogs(50);
             root.rejections = editorManager.runtimeRejections(50);
             if (root.selectedComponentId.length > 0)
                 root.selectedStatus = editorManager.runtimeComponentStatus(root.selectedComponentId);

@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QDateTime>
 #include <sqlite3.h>
 
 namespace
@@ -132,6 +133,11 @@ bool RuntimePersistence::isOpen() const
 QString RuntimePersistence::databasePath() const
 {
     return m_databasePath;
+}
+
+void RuntimePersistence::setRuntimeLogPublisher(RuntimeLogPublisher publisher)
+{
+    m_runtimeLogPublisher = std::move(publisher);
 }
 
 bool RuntimePersistence::saveGraph(const cme::runtime::v1::DeploymentGraph &graph, QString *error)
@@ -501,17 +507,21 @@ bool RuntimePersistence::recordLog(const QString &level, const QString &code,
 {
     if (!m_database) return setError(QStringLiteral("Database is not open."), error);
     sqlite3_stmt *statement = nullptr;
-    const char *sql = "INSERT INTO runtime_logs(level, code, message, created_at) VALUES(?, ?, ?, strftime('%s','now'))";
+    const qint64 createdAt = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
+    const char *sql = "INSERT INTO runtime_logs(level, code, message, created_at) VALUES(?, ?, ?, ?)";
     if (sqlite3_prepare_v2(m_database, sql, -1, &statement, nullptr) != SQLITE_OK
         || !bindText(statement, 1, level)
         || !bindText(statement, 2, code)
         || !bindText(statement, 3, message)
+        || sqlite3_bind_int64(statement, 4, createdAt) != SQLITE_OK
         || sqlite3_step(statement) != SQLITE_DONE)
     {
         if (statement) sqlite3_finalize(statement);
         return setError(sqliteError(), error);
     }
     sqlite3_finalize(statement);
+    if (m_runtimeLogPublisher)
+        m_runtimeLogPublisher({level, code, message, createdAt});
     return true;
 }
 

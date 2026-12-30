@@ -574,14 +574,40 @@ ApplicationWindow {
         }
 
         Rectangle {
+            id: inspectorPanel
             Layout.preferredWidth: 360
-            Layout.minimumWidth: 360
+            Layout.minimumWidth: 240
+            Layout.maximumWidth: 640
             Layout.fillHeight: true
             color: "#ffffff"
+
+            MouseArea {
+                id: inspectorResizeHandle
+                width: 8
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                cursorShape: Qt.SizeHorCursor
+                hoverEnabled: true
+                property real startX: 0
+                property real startWidth: 0
+                onPressed: {
+                    startX = mouse.x
+                    startWidth = inspectorPanel.width
+                }
+                onPositionChanged: {
+                    if (pressed) {
+                        var nextWidth = startWidth - (mouse.x - startX)
+                        inspectorPanel.Layout.preferredWidth = Math.max(inspectorPanel.Layout.minimumWidth,
+                                                                        Math.min(inspectorPanel.Layout.maximumWidth, nextWidth))
+                    }
+                }
+            }
 
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
+                anchors.leftMargin: 8
 
                 TabBar {
                     id: inspectorTabs
@@ -594,6 +620,9 @@ ApplicationWindow {
                     }
                     TabButton {
                         text: "Execution"
+                    }
+                    TabButton {
+                        text: "Log"
                     }
                 }
 
@@ -646,6 +675,13 @@ ApplicationWindow {
                             graph: window.graph
                             selectedComponentId: canvas ? (canvas.selectedComponent ? canvas.selectedComponent.id : "") : ""
                         }
+                    }
+
+                    LogPanel {
+                        id: logPanel
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        manager: editorManager
                     }
 
                 }

@@ -109,6 +109,18 @@ add_test(
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+qt_add_executable(tst_CentralizedLoggingContract
+    tst_CentralizedLoggingContract.cpp
+)
+target_link_libraries(tst_CentralizedLoggingContract PRIVATE Qt6::Test cme_editor_core)
+target_include_directories(tst_CentralizedLoggingContract PRIVATE
+    ${CMAKE_SOURCE_DIR}/component_map_editor
+    ${CMAKE_SOURCE_DIR}/base_log/include
+)
+add_test(NAME tst_CentralizedLoggingContract
+    COMMAND tst_CentralizedLoggingContract
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 # QML module contract test verifies the library's public import surface.
 qt_add_executable(tst_EditorQmlModuleContract
     tst_EditorQmlModuleContract.cpp

@@ -9,12 +9,16 @@
 #include <validation.pb.h>
 #include <QVariantList>
 #include <QVariantMap>
-
 #include <control.grpc.pb.h>
 #include <event.grpc.pb.h>
 #include <query.grpc.pb.h>
 #include <grpcpp/grpcpp.h>
 
+#include <functional>
+#include <thread>
+#include <atomic>
+#include <mutex>
+#include <base_log.h>
 #include <memory>
 
 namespace cme::editor
@@ -45,6 +49,7 @@ class RuntimeClient
 {
 public:
     explicit RuntimeClient(const QString &address = QStringLiteral("127.0.0.1:50051"));
+    ~RuntimeClient();
 
     QString address() const;
     void setAddress(const QString &address);
@@ -116,6 +121,9 @@ public:
     bool runtimeLogs(int limit,
                      cme::runtime::v1::RuntimeLogsResponse *response,
                      QString *error = nullptr) const;
+    using RuntimeLogCallback = std::function<void(const LogRecord &)>;
+    bool subscribeRuntimeLogs(RuntimeLogCallback callback, QString *error = nullptr) const;
+    void stopRuntimeLogSubscription() const;
     bool rejections(int limit,
                     cme::runtime::v1::RejectionsResponse *response,
                     QString *error = nullptr) const;
@@ -137,6 +145,10 @@ private:
     mutable std::unique_ptr<cme::runtime::v1::RuntimeControl::Stub> m_control;
     mutable std::unique_ptr<cme::runtime::v1::RuntimeEvents::Stub> m_events;
     mutable std::unique_ptr<cme::runtime::v1::RuntimeQuery::Stub> m_query;
+    mutable std::shared_ptr<std::atomic_bool> m_logSubscriptionCancelled;
+    mutable std::shared_ptr<grpc::ClientContext> m_logSubscriptionContext;
+    mutable std::thread m_logSubscriptionThread;
+    mutable std::mutex m_logSubscriptionMutex;
 };
 
 } // namespace cme::editor

@@ -59,6 +59,7 @@ set(COMPONENT_MAP_EDITOR_HEADERS
     models/ComponentModel.h
     models/ConnectionModel.h
     models/GraphModel.h
+    models/LogSessionStore.h
     routing/OrthogonalHeuristicStrategy.h
     routing/RouteTypes.h
     routing/RoutingEngine.h
@@ -127,6 +128,7 @@ set(COMPONENT_MAP_EDITOR_SOURCES
     models/ComponentModel.cpp
     models/ConnectionModel.cpp
     models/GraphModel.cpp
+    models/LogSessionStore.cpp
     routing/OrthogonalHeuristicStrategy.cpp
     routing/RoutingEngine.cpp
     routing/RoutingHelpers.cpp
@@ -175,6 +177,7 @@ set(COMPONENT_MAP_EDITOR_QML
     ui/qml/panels/ComponentStatusPanel.qml
     ui/qml/panels/EventHistoryPanel.qml
     ui/qml/panels/RuntimeLogPanel.qml
+    ui/qml/panels/LogPanel.qml
     ui/qml/panels/RejectionPanel.qml
 )
 
@@ -201,6 +204,7 @@ target_link_libraries(cme_runtime_client
         Qt6::Core
         cme_runtime_proto
         gRPC::grpc++
+        base_log
 )
 
 set_target_properties(cme_runtime_client PROPERTIES

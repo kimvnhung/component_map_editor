@@ -8,6 +8,8 @@
 #include <QDir>
 #include <QUuid>
 #include <QTimer>
+#include <QThread>
+#include <QMetaObject>
 #include <base_log.h>
 #include "extensions/contracts/ExtensionContractRegistry.h"
 
@@ -28,6 +30,15 @@ ComponentMapEditorManager::ComponentMapEditorManager(QObject *parent)
         refreshRuntimeStatus();
     });
     m_runtimePollTimer->start();
+    log_set_source("editor");
+    m_logSinkId = log_add_sink([this](const LogRecord &record) {
+        m_logStore.append(record);
+        if (QThread::currentThread() == thread()) {
+            emit logRecordsChanged();
+        } else {
+            QMetaObject::invokeMethod(this, [this] { emit logRecordsChanged(); }, Qt::QueuedConnection);
+        }
+    });
 }
 
 ComponentMapEditorManager::ComponentMapEditorManager(const QString &packageStorePath, QObject *parent)
@@ -48,6 +59,7 @@ ComponentMapEditorManager::~ComponentMapEditorManager()
     delete m_propertySchemaRegistry;
     delete m_dynamicOptionsRegistry;
     m_runtimeClient.reset();
+    log_remove_sink(m_logSinkId);
 
     m_extensionStartupLoader = nullptr;
     m_componentTypeRegistry = nullptr;
@@ -158,6 +170,7 @@ bool ComponentMapEditorManager::refreshRuntimeStatus()
 
     if (m_runtimeClient->address().isEmpty())
     {
+        m_runtimeClient->stopRuntimeLogSubscription();
         m_runtimeStatus = QStringLiteral("unconfigured");
         m_runtimeActiveGraphVersion.clear();
         m_runtimeLastError = QStringLiteral("Runtime address is not configured.");
@@ -169,6 +182,7 @@ bool ComponentMapEditorManager::refreshRuntimeStatus()
     QString error;
     if (!m_runtimeClient->runtimeStatus(&response, &error))
     {
+        m_runtimeClient->stopRuntimeLogSubscription();
         clearPackageDeploymentPins();
         m_runtimeStatus = QStringLiteral("unreachable");
         m_runtimeActiveGraphVersion.clear();
@@ -184,6 +198,10 @@ bool ComponentMapEditorManager::refreshRuntimeStatus()
         clearPackageDeploymentPins();
     m_runtimeActiveGraphVersion = activeGraphVersion;
     m_runtimeLastError.clear();
+    m_runtimeClient->subscribeRuntimeLogs([this](const LogRecord &record) {
+        m_logStore.append(record);
+        QMetaObject::invokeMethod(this, [this] { emit logRecordsChanged(); }, Qt::QueuedConnection);
+    });
     emit runtimeStatusChanged();
     return true;
 }
@@ -337,6 +355,18 @@ QVariantList ComponentMapEditorManager::runtimeLogs(int limit)
     m_runtimeLastError.clear();
     emit runtimeStatusChanged();
     return result;
+}
+
+QVariantList ComponentMapEditorManager::filteredLogRecords(const QStringList &levels,
+                                                              const QString &keyword) const
+{
+    return m_logStore.filteredRecords(QSet<QString>(levels.begin(), levels.end()), keyword);
+}
+
+void ComponentMapEditorManager::clearLogRecords()
+{
+    m_logStore.clear();
+    emit logRecordsChanged();
 }
 
 QVariantList ComponentMapEditorManager::runtimeRejections(int limit)

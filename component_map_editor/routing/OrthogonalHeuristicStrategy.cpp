@@ -51,6 +51,18 @@ bool axisAlignedSegmentIntersectsRectInterior(const QPointF &a,
     return true;
 }
 
+ConnectionModel::Side oppositeSide(ConnectionModel::Side side)
+{
+    switch (side) {
+    case ConnectionModel::SideTop: return ConnectionModel::SideBottom;
+    case ConnectionModel::SideRight: return ConnectionModel::SideLeft;
+    case ConnectionModel::SideBottom: return ConnectionModel::SideTop;
+    case ConnectionModel::SideLeft: return ConnectionModel::SideRight;
+    case ConnectionModel::SideAuto: return ConnectionModel::SideAuto;
+    }
+    return ConnectionModel::SideAuto;
+}
+
 bool segmentUsesSideNormal(const QPointF &anchor,
                            const QPointF &other,
                            ConnectionModel::Side side)
@@ -85,7 +97,7 @@ bool routeIsValid(const QVector<QPointF> &points,
 
     if (!segmentUsesSideNormal(points.first(), points.at(1), sourceSide))
         return false;
-    if (!segmentUsesSideNormal(points.last(), points.at(points.size() - 2), targetSide))
+    if (!segmentUsesSideNormal(points.last(), points.at(points.size() - 2), oppositeSide(targetSide)))
         return false;
 
     for (int i = 1; i < points.size(); ++i) {

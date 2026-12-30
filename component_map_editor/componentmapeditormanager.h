@@ -20,6 +20,8 @@
 #include <QVariantList>
 
 #include <QVariantMap>
+#include <QMutex>
+#include "models/LogSessionStore.h"
 
 #include <memory>
 
@@ -43,6 +45,7 @@ class ComponentMapEditorManager : public QObject
     Q_PROPERTY(QString runtimeLastError READ runtimeLastError NOTIFY runtimeStatusChanged)
     Q_PROPERTY(QString runtimeChannelState READ runtimeChannelState NOTIFY runtimeStatusChanged)
     Q_PROPERTY(bool runtimeConnected READ runtimeConnected NOTIFY runtimeStatusChanged)
+    Q_PROPERTY(QVariantList logRecords READ logRecords NOTIFY logRecordsChanged)
     Q_PROPERTY(int runtimePollIntervalMs READ runtimePollIntervalMs WRITE setRuntimePollIntervalMs NOTIFY runtimePollIntervalMsChanged)
 public:
     ComponentMapEditorManager(QObject *parent = nullptr);
@@ -82,6 +85,9 @@ public:
     Q_INVOKABLE QVariantMap runtimeComponentStatus(const QString &componentId);
     Q_INVOKABLE QVariantList runtimeEventHistory(int limit = 50);
     Q_INVOKABLE QVariantList runtimeLogs(int limit = 50);
+    QVariantList logRecords() const { return m_logStore.records(); }
+    Q_INVOKABLE QVariantList filteredLogRecords(const QStringList &levels = {}, const QString &keyword = {}) const;
+    Q_INVOKABLE void clearLogRecords();
     Q_INVOKABLE QVariantList runtimeRejections(int limit = 50);
     Q_INVOKABLE bool configureGraphComponentPackageStore(const QString &filePath);
     Q_INVOKABLE bool publishGraphComponentPackage(const QByteArray &packageBytes);
@@ -104,6 +110,7 @@ signals:
     void runtimeAddressChanged();
     void runtimeStatusChanged();
     void runtimePollIntervalMsChanged();
+    void logRecordsChanged();
 
 private:
     std::unique_ptr<ExtensionContractRegistry> m_extensionContracts{nullptr};
@@ -120,7 +127,9 @@ private:
     QString m_runtimeLastError{};
     QVariantList m_runtimeCatalog;
     int m_runtimePollIntervalMs = 2000;
+    LogSessionStore m_logStore;
     QTimer *m_runtimePollTimer = nullptr;
+    LogSinkId m_logSinkId = 0;
 
     cme::runtime::GraphComponentPackageStore m_packageStore;
     QHash<QString, QString> m_packageDeploymentPins;

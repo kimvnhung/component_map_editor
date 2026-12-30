@@ -1,5 +1,7 @@
 #include "component_map_runtime/RuntimeGrpcServer.h"
 
+#include <algorithm>
+
 namespace
 {
 using namespace cme::runtime;
@@ -30,11 +32,28 @@ RuntimeGrpcServer::RuntimeGrpcServer(RuntimeEngine *engine,
     , m_eventService(this)
     , m_queryService(this)
 {
+    log_set_source("core");
+    if (m_persistence) {
+        m_persistence->setRuntimeLogPublisher([this](const PersistedRuntimeLog &log) {
+            LogRecord record;
+            record.timestamp_ms = log.createdAt;
+            record.level = log.level.toStdString();
+            record.source = "core";
+            record.code = log.code.toStdString();
+            record.context = record.code;
+            record.message = log.message.toStdString();
+            publishLog(record);
+        });
+    }
+    m_logSinkId = log_add_sink([this](const LogRecord &record) { publishLog(record); });
 }
 
 RuntimeGrpcServer::~RuntimeGrpcServer()
 {
     shutdown();
+    log_remove_sink(m_logSinkId);
+    if (m_persistence)
+        m_persistence->setRuntimeLogPublisher({});
 }
 
 bool RuntimeGrpcServer::start(const QString &address, QString *error)
@@ -59,14 +78,37 @@ bool RuntimeGrpcServer::start(const QString &address, QString *error)
     return true;
 }
 
+void RuntimeGrpcServer::publishLog(const LogRecord &record)
+{
+    std::lock_guard subscribersLock(m_logSubscribersMutex);
+    for (const auto &subscriber : m_logSubscribers) {
+        {
+            std::lock_guard lock(subscriber->mutex);
+            if (!subscriber->closed)
+                subscriber->records.push_back(record);
+        }
+        subscriber->condition.notify_one();
+    }
+}
+
 void RuntimeGrpcServer::shutdown()
 {
+    {
+        std::lock_guard subscribersLock(m_logSubscribersMutex);
+        for (const auto &subscriber : m_logSubscribers) {
+            std::lock_guard lock(subscriber->mutex);
+            subscriber->closed = true;
+            subscriber->condition.notify_one();
+        }
+    }
     if (m_server)
     {
         m_server->Shutdown();
         m_server->Wait();
         m_server.reset();
     }
+    std::lock_guard subscribersLock(m_logSubscribersMutex);
+    m_logSubscribers.clear();
 }
 
 bool RuntimeGrpcServer::isRunning() const
@@ -154,6 +196,48 @@ grpc::Status RuntimeGrpcServer::ControlService::GetRuntimeStatus(
     if (m_owner->m_deploymentManager->hasActiveGraph())
     {
         response->set_graph_version(m_owner->m_deploymentManager->activeGraph().graph_version());
+    }
+    return grpc::Status::OK;
+}
+
+grpc::Status RuntimeGrpcServer::EventService::SubscribeRuntimeLogs(
+    grpc::ServerContext *context, const LogSubscriptionRequest *,
+    grpc::ServerWriter<RuntimeLogRecord> *writer)
+{
+    auto subscriber = std::make_shared<RuntimeGrpcServer::LogSubscriber>();
+    {
+        std::lock_guard lock(m_owner->m_logSubscribersMutex);
+        m_owner->m_logSubscribers.push_back(subscriber);
+    }
+
+    while (!context->IsCancelled()) {
+        LogRecord record;
+        {
+            std::unique_lock lock(subscriber->mutex);
+            subscriber->condition.wait(lock, [&] {
+                return subscriber->closed || !subscriber->records.empty() || context->IsCancelled();
+            });
+            if (subscriber->closed || context->IsCancelled())
+                break;
+            record = std::move(subscriber->records.front());
+            subscriber->records.pop_front();
+        }
+        RuntimeLogRecord output;
+        output.set_timestamp_ms(record.timestamp_ms);
+        output.set_level(record.level);
+        output.set_source(record.source);
+        output.set_code(record.code);
+        output.set_message(record.message);
+        output.set_context(record.context);
+        output.set_sequence(record.sequence);
+        if (!writer->Write(output))
+            break;
+    }
+
+    {
+        std::lock_guard lock(m_owner->m_logSubscribersMutex);
+        auto &subscribers = m_owner->m_logSubscribers;
+        subscribers.erase(std::remove(subscribers.begin(), subscribers.end(), subscriber), subscribers.end());
     }
     return grpc::Status::OK;
 }

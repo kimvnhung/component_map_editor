@@ -14,6 +14,19 @@ message PublishEventResponse {
   string error_code = 3;
   string error_message = 4;
 }
+message LogSubscriptionRequest {
+  string subscriber_id = 1;
+}
+message RuntimeLogRecord {
+  int64 timestamp_ms = 1;
+  string level = 2;
+  string source = 3;
+  string code = 4;
+  string message = 5;
+  string context = 6;
+  uint64 sequence = 7;
+}
 service RuntimeEvents {
   rpc PublishEvent(PublishEventRequest) returns (PublishEventResponse);
+  rpc SubscribeRuntimeLogs(LogSubscriptionRequest) returns (stream RuntimeLogRecord);
 }

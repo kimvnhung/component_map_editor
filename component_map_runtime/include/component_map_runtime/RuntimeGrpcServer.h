@@ -11,7 +11,12 @@
 #include <event.grpc.pb.h>
 #include <query.grpc.pb.h>
 #include <grpcpp/grpcpp.h>
+#include <base_log.h>
+#include <condition_variable>
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <vector>
 
 namespace cme::runtime
 {
@@ -55,6 +60,9 @@ private:
         explicit EventService(RuntimeGrpcServer *owner) : m_owner(owner) {}
         grpc::Status PublishEvent(grpc::ServerContext *, const cme::runtime::v1::PublishEventRequest *,
                                   cme::runtime::v1::PublishEventResponse *) override;
+        grpc::Status SubscribeRuntimeLogs(
+            grpc::ServerContext *, const cme::runtime::v1::LogSubscriptionRequest *,
+            grpc::ServerWriter<cme::runtime::v1::RuntimeLogRecord> *) override;
     private:
         RuntimeGrpcServer *m_owner;
     };
@@ -85,10 +93,21 @@ private:
     RuntimeService *m_runtimeService;
     RuntimePersistence *m_persistence;
     ComponentCatalog *m_catalog = nullptr;
+    void publishLog(const LogRecord &record);
+
     ControlService m_controlService;
     EventService m_eventService;
     QueryService m_queryService;
     std::unique_ptr<grpc::Server> m_server;
+    struct LogSubscriber {
+        std::mutex mutex;
+        std::condition_variable condition;
+        std::deque<LogRecord> records;
+        bool closed = false;
+    };
+    std::mutex m_logSubscribersMutex;
+    std::vector<std::shared_ptr<LogSubscriber>> m_logSubscribers;
+    LogSinkId m_logSinkId = 0;
 };
 
 } // namespace cme::runtime
