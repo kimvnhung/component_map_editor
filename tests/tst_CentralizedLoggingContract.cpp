@@ -11,6 +11,7 @@ private slots:
     void filtersByLevelAndSearchableFields();
     void ordersByTimestampThenSequence();
     void normalizesUnknownLevel();
+    void retainsAndSearchesGrpcFailureFields();
 };
 
 namespace
@@ -66,6 +67,23 @@ void CentralizedLoggingContractTest::ordersByTimestampThenSequence()
     QCOMPARE(rows.at(0).toMap().value("message").toString(), QStringLiteral("latest"));
     QCOMPARE(rows.at(1).toMap().value("message").toString(), QStringLiteral("newer"));
     QCOMPARE(rows.at(2).toMap().value("message").toString(), QStringLiteral("older"));
+}
+
+void CentralizedLoggingContractTest::retainsAndSearchesGrpcFailureFields()
+{
+    LogSessionStore store;
+    LogRecord failure = record(0, 1700000000000, "error", "editor",
+                               "gRPC RuntimeControl.GetRuntimeStatus status=14",
+                               "runtime unavailable");
+    failure.code = "GRPC_14";
+    store.append(failure);
+
+    QCOMPARE(store.filteredRecords({QStringLiteral("error")}, QStringLiteral("grpc")).size(), 1);
+    QCOMPARE(store.filteredRecords({}, QStringLiteral("runtimecontrol.getruntimestatus")).size(), 1);
+    QCOMPARE(store.filteredRecords({}, QStringLiteral("GRPC_14")).size(), 1);
+    QCOMPARE(store.filteredRecords({}, QStringLiteral("runtime unavailable")).size(), 1);
+    QCOMPARE(store.filteredRecords({QStringLiteral("warning")}, {}).size(), 0);
+    QCOMPARE(store.size(), 1);
 }
 
 void CentralizedLoggingContractTest::normalizesUnknownLevel()

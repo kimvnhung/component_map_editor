@@ -136,16 +136,40 @@ void RuntimeClient::rebuildStubs() const
     m_query = cme::runtime::v1::RuntimeQuery::NewStub(m_channel);
 }
 
-bool RuntimeClient::checkRpc(const grpc::Status &status, QString *error)
+void RuntimeClient::reportGrpcFailure(const grpc::Status &status, const QString &operation)
+{
+    if (status.ok() || status.error_code() == grpc::StatusCode::CANCELLED)
+        return;
+
+    const QString statusMessage = QString::fromStdString(status.error_message()).trimmed();
+    const QString context = operation.trimmed().isEmpty()
+        ? QStringLiteral("gRPC status=%1").arg(static_cast<int>(status.error_code()))
+        : QStringLiteral("gRPC %1 status=%2").arg(operation.trimmed())
+              .arg(static_cast<int>(status.error_code()));
+    const QString message = statusMessage.isEmpty()
+        ? QStringLiteral("gRPC request failed") : statusMessage;
+
+    LogRecord record;
+    record.level = "error";
+    record.source = "editor";
+    record.code = QStringLiteral("GRPC_%1").arg(static_cast<int>(status.error_code())).toStdString();
+    record.context = context.toStdString();
+    record.message = message.toStdString();
+    log_emit_record(std::move(record));
+}
+
+bool RuntimeClient::checkRpc(const grpc::Status &status, const QString &operation, QString *error) const
 {
     if (status.ok())
     {
         clearError(error);
         return true;
     }
+    reportGrpcFailure(status, operation);
+    const QString detail = QString::fromStdString(status.error_message()).trimmed();
     setError(error, QStringLiteral("Runtime RPC failed (%1): %2")
                        .arg(static_cast<int>(status.error_code()))
-                       .arg(QString::fromStdString(status.error_message())));
+                       .arg(detail.isEmpty() ? QStringLiteral("gRPC request failed") : detail));
     return false;
 }
 
@@ -183,7 +207,7 @@ bool RuntimeClient::deployGraph(const cme::runtime::v1::DeploymentGraph &graph,
     cme::runtime::v1::ControlResponse local;
     grpc::ClientContext context;
     configureContext(&context);
-    if (!checkRpc(m_control->DeployGraph(&context, request, &local), error)) return false;
+    if (!checkRpc(m_control->DeployGraph(&context, request, &local), QStringLiteral("RuntimeControl.DeployGraph"), error)) return false;
     if (response) *response = local;
     return checkApplication(local.success(), QString::fromStdString(local.error_code()),
                             QString::fromStdString(local.error_message()), error);
@@ -276,7 +300,7 @@ bool RuntimeClient::activateGraph(const QString &graphVersion,
     cme::runtime::v1::ControlResponse local;
     grpc::ClientContext context;
     configureContext(&context);
-    if (!checkRpc(m_control->ActivateGraph(&context, request, &local), error)) return false;
+    if (!checkRpc(m_control->ActivateGraph(&context, request, &local), QStringLiteral("RuntimeControl.ActivateGraph"), error)) return false;
     if (response) *response = local;
     return checkApplication(local.success(), QString::fromStdString(local.error_code()),
                             QString::fromStdString(local.error_message()), error);
@@ -290,7 +314,7 @@ bool RuntimeClient::startRuntime(cme::runtime::v1::ControlResponse *response, QS
     cme::runtime::v1::ControlResponse local;
     grpc::ClientContext context;
     configureContext(&context);
-    if (!checkRpc(m_control->StartRuntime(&context, request, &local), error)) return false;
+    if (!checkRpc(m_control->StartRuntime(&context, request, &local), QStringLiteral("RuntimeControl.StartRuntime"), error)) return false;
     if (response) *response = local;
     return checkApplication(local.success(), QString::fromStdString(local.error_code()),
                             QString::fromStdString(local.error_message()), error);
@@ -304,7 +328,7 @@ bool RuntimeClient::stopRuntime(cme::runtime::v1::ControlResponse *response, QSt
     cme::runtime::v1::ControlResponse local;
     grpc::ClientContext context;
     configureContext(&context);
-    if (!checkRpc(m_control->StopRuntime(&context, request, &local), error)) return false;
+    if (!checkRpc(m_control->StopRuntime(&context, request, &local), QStringLiteral("RuntimeControl.StopRuntime"), error)) return false;
     if (response) *response = local;
     return checkApplication(local.success(), QString::fromStdString(local.error_code()),
                             QString::fromStdString(local.error_message()), error);
@@ -319,7 +343,7 @@ bool RuntimeClient::runtimeStatus(cme::runtime::v1::RuntimeStatusResponse *respo
     cme::runtime::v1::RuntimeStatusRequest request;
     grpc::ClientContext context;
     configureContext(&context);
-    if (!checkRpc(m_control->GetRuntimeStatus(&context, request, response), error)) return false;
+    if (!checkRpc(m_control->GetRuntimeStatus(&context, request, response), QStringLiteral("RuntimeControl.GetRuntimeStatus"), error)) return false;
     if (!checkProtocol(QString::fromStdString(response->protocol_version()), error)) return false;
     return checkApplication(response->success(), QString::fromStdString(response->error_code()),
                             QString::fromStdString(response->error_message()), error);
@@ -334,7 +358,7 @@ bool RuntimeClient::publishEvent(const cme::runtime::v1::PublishEventRequest &re
     cme::runtime::v1::PublishEventResponse local;
     grpc::ClientContext context;
     configureContext(&context);
-    if (!checkRpc(m_events->PublishEvent(&context, request, &local), error)) return false;
+    if (!checkRpc(m_events->PublishEvent(&context, request, &local), QStringLiteral("RuntimeEvents.PublishEvent"), error)) return false;
     if (response) *response = local;
     return checkApplication(local.accepted(), QString::fromStdString(local.error_code()),
                             QString::fromStdString(local.error_message()), error);
@@ -351,7 +375,7 @@ bool RuntimeClient::componentStatus(const QString &componentId,
     request.set_component_id(componentId.toStdString());
     grpc::ClientContext context;
     configureContext(&context);
-    return checkRpc(m_query->GetComponentStatus(&context, request, response), error);
+    return checkRpc(m_query->GetComponentStatus(&context, request, response), QStringLiteral("RuntimeQuery.GetComponentStatus"), error);
 }
 
 bool RuntimeClient::componentCatalog(const cme::runtime::v1::ComponentCatalogRequest &request,
@@ -363,7 +387,7 @@ bool RuntimeClient::componentCatalog(const cme::runtime::v1::ComponentCatalogReq
     rebuildStubs();
     grpc::ClientContext context;
     configureContext(&context);
-    return checkRpc(m_query->ListComponentCatalog(&context, request, response), error);
+    return checkRpc(m_query->ListComponentCatalog(&context, request, response), QStringLiteral("RuntimeQuery.ListComponentCatalog"), error);
 }
 
 bool RuntimeClient::componentCatalog(const QString &identityFilter,
@@ -494,7 +518,7 @@ bool RuntimeClient::eventHistory(int limit,
     request.set_limit(limit);
     grpc::ClientContext context;
     configureContext(&context);
-    return checkRpc(m_query->ListEventHistory(&context, request, response), error);
+    return checkRpc(m_query->ListEventHistory(&context, request, response), QStringLiteral("RuntimeQuery.ListEventHistory"), error);
 }
 
 QVariantMap RuntimeClient::discoveryLifecycleEventMap(
@@ -553,7 +577,7 @@ bool RuntimeClient::discoveryLifecycle(
     *request.mutable_query() = query;
     grpc::ClientContext context;
     configureContext(&context);
-    return checkRpc(m_query->ListComponentDiscoveryLifecycle(&context, request, response), error);
+    return checkRpc(m_query->ListComponentDiscoveryLifecycle(&context, request, response), QStringLiteral("RuntimeQuery.ListComponentDiscoveryLifecycle"), error);
 }
 
 bool RuntimeClient::runtimeLogs(int limit,
@@ -567,7 +591,7 @@ bool RuntimeClient::runtimeLogs(int limit,
     request.set_limit(limit);
     grpc::ClientContext context;
     configureContext(&context);
-    return checkRpc(m_query->ListRuntimeLogs(&context, request, response), error);
+    return checkRpc(m_query->ListRuntimeLogs(&context, request, response), QStringLiteral("RuntimeQuery.ListRuntimeLogs"), error);
 }
 
 bool RuntimeClient::subscribeRuntimeLogs(RuntimeLogCallback callback, QString *error) const
@@ -604,8 +628,9 @@ bool RuntimeClient::subscribeRuntimeLogs(RuntimeLogCallback callback, QString *e
             record.message = item.message();
             callback(record);
         }
-        context.TryCancel();
-        reader->Finish();
+        const grpc::Status status = reader->Finish();
+        if (!cancelled->load() && !status.ok() && status.error_code() != grpc::StatusCode::CANCELLED)
+            reportGrpcFailure(status, QStringLiteral("RuntimeEvents.SubscribeRuntimeLogs"));
     });
     clearError(error);
     return true;
@@ -681,6 +706,8 @@ bool RuntimeClient::subscribeRuntimeEvents(RuntimeEventCallback callback, QStrin
             const grpc::Status status = reader->Finish();
             if (cancelled->load())
                 break;
+            if (!status.ok())
+                reportGrpcFailure(status, QStringLiteral("RuntimeEvents.SubscribeRuntimeEvents"));
             cme::runtime::v1::RuntimeEventEnvelope termination;
             termination.set_event_type(cme::runtime::v1::RUNTIME_EVENT_TYPE_DIAGNOSTIC);
             termination.set_event_id("stream-terminated");
@@ -727,7 +754,7 @@ bool RuntimeClient::requestRuntimeSnapshot(QString *error) const
     cme::runtime::v1::RuntimeEventEnvelope envelope;
     if (!reader->Read(&envelope)) {
         const grpc::Status status = reader->Finish();
-        return checkRpc(status, error);
+        return checkRpc(status, QStringLiteral("RuntimeEvents.RequestRuntimeSnapshot"), error);
     }
     callback(envelope);
     context.TryCancel();
@@ -760,7 +787,7 @@ bool RuntimeClient::rejections(int limit,
     request.set_limit(limit);
     grpc::ClientContext context;
     configureContext(&context);
-    return checkRpc(m_query->ListRejections(&context, request, response), error);
+    return checkRpc(m_query->ListRejections(&context, request, response), QStringLiteral("RuntimeQuery.ListRejections"), error);
 }
 
 } // namespace cme::editor

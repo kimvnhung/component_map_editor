@@ -139,7 +139,12 @@ private:
     void rebuildStubs() const;
     void configureContext(grpc::ClientContext *context) const;
     bool checkAddress(QString *error) const;
-    static bool checkRpc(const grpc::Status &status, QString *error);
+    // Reports each non-cancelled transport failure through the existing centralized
+    // log sink while preserving the caller-facing error text.
+    bool checkRpc(const grpc::Status &status, const QString &operation, QString *error) const;
+    // Deliberate subscription cancellation is normal lifecycle control, not a
+    // user-visible gRPC error.
+    static void reportGrpcFailure(const grpc::Status &status, const QString &operation);
     static bool checkApplication(bool success, const QString &code,
                                  const QString &message, QString *error);
     bool checkProtocol(const QString &actual, QString *error) const;

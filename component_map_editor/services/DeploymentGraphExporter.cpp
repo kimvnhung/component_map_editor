@@ -233,8 +233,7 @@ bool DeploymentGraphExporter::exportGraph(const GraphModel *graph,
                 }
                 knownPorts.insert(id);
                 auto *deploymentPort = deploymentComponent->add_ports();
-                deploymentPort->set_port_id(direction == QStringLiteral("input")
-                    ? QStringLiteral("input").toStdString() : QStringLiteral("output").toStdString());
+                deploymentPort->set_port_id(id.toStdString());
                 deploymentPort->set_direction(direction == QStringLiteral("input")
                     ? cme::runtime::v1::PORT_DIRECTION_INPUT : cme::runtime::v1::PORT_DIRECTION_OUTPUT);
                 deploymentPort->set_message_type(payloadType.toStdString());

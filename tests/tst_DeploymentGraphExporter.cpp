@@ -17,6 +17,7 @@ private slots:
     void doesNotOverwriteOutputOnFailure();
     void rejectsUnknownComponentTypeWhenConfigured();
     void rejectsInvalidPortMetadata();
+    void preservesDistinctDescriptorPortIds();
 };
 
 void DeploymentGraphExporterTests::exportsComponentsRoutesAndProperties()
@@ -271,6 +272,41 @@ void DeploymentGraphExporterTests::rejectsInvalidPortMetadata()
     QString error;
     QVERIFY(!cme::editor::DeploymentGraphExporter::exportGraph(&graph, options, &deployment, &error));
     QVERIFY(error.contains(QStringLiteral("messageType")));
+}
+
+void DeploymentGraphExporterTests::preservesDistinctDescriptorPortIds()
+{
+    GraphModel graph;
+    graph.setId(QStringLiteral("descriptor-ports"));
+    auto *component = new ComponentModel(QStringLiteral("node"), QString(), 0.0, 0.0,
+                                          QString(), QStringLiteral("type"));
+    QVERIFY(component->applyRuntimeDescriptor(QVariantMap{
+        {QStringLiteral("identity"), QStringLiteral("type")},
+        {QStringLiteral("version"), QStringLiteral("1.0")},
+        {QStringLiteral("ports"), QVariantList{
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("input-a")},
+                        {QStringLiteral("direction"), QStringLiteral("input")},
+                        {QStringLiteral("messageType"), QStringLiteral("events.in")}},
+            QVariantMap{{QStringLiteral("id"), QStringLiteral("output-b")},
+                        {QStringLiteral("direction"), QStringLiteral("output")},
+                        {QStringLiteral("messageType"), QStringLiteral("events.out")}}
+        }}
+    }));
+    graph.addComponent(component);
+
+    cme::editor::DeploymentGraphExporter::Options options;
+    options.graphVersion = QStringLiteral("v1");
+    cme::runtime::v1::DeploymentGraph deployment;
+    QString error;
+    QVERIFY2(cme::editor::DeploymentGraphExporter::exportGraph(&graph, options, &deployment, &error),
+             qPrintable(error));
+
+    QCOMPARE(deployment.components_size(), 1);
+    QCOMPARE(deployment.components(0).ports_size(), 2);
+    QCOMPARE(QString::fromStdString(deployment.components(0).ports(0).port_id()),
+             QStringLiteral("input-a"));
+    QCOMPARE(QString::fromStdString(deployment.components(0).ports(1).port_id()),
+             QStringLiteral("output-b"));
 }
 
 void DeploymentGraphExporterTests::doesNotOverwriteOutputOnFailure()

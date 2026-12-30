@@ -54,6 +54,8 @@ public:
     grpc::Status GetRuntimeStatus(grpc::ServerContext *, const cme::runtime::v1::RuntimeStatusRequest *,
                                   cme::runtime::v1::RuntimeStatusResponse *response) override
     {
+        if (failRuntimeStatus)
+            return grpc::Status(grpc::StatusCode::UNAVAILABLE, runtimeStatusError.toStdString());
         response->set_success(true);
         response->set_runtime_id("fake-runtime");
         response->set_graph_version("v1");
@@ -63,6 +65,8 @@ public:
 
     QString deployedVersion;
     QString activatedVersion;
+    bool failRuntimeStatus = false;
+    QString runtimeStatusError = QStringLiteral("runtime unavailable");
 };
 
 class FakeEvents final : public cme::runtime::v1::RuntimeEvents::Service
@@ -76,20 +80,34 @@ public:
         return grpc::Status::OK;
     }
 
+    grpc::Status SubscribeRuntimeLogs(
+        grpc::ServerContext *,
+        const cme::runtime::v1::LogSubscriptionRequest *,
+        grpc::ServerWriter<cme::runtime::v1::RuntimeLogRecord> *) override
+    {
+        if (failLogSubscription)
+            return grpc::Status(grpc::StatusCode::UNAVAILABLE, "log stream unavailable");
+        return grpc::Status::OK;
+    }
+
     grpc::Status SubscribeRuntimeEvents(
         grpc::ServerContext *context,
         const cme::runtime::v1::RuntimeEventSubscriptionRequest *request,
         grpc::ServerWriter<cme::runtime::v1::RuntimeEventEnvelope> *writer) override
     {
-        ++subscriptionCount;
+        const int subscription = ++subscriptionCount;
         if (request->force_fresh_snapshot())
             ++freshSnapshotCount;
+        if (eventFailuresRemaining > 0) {
+            --eventFailuresRemaining;
+            return grpc::Status(grpc::StatusCode::UNAVAILABLE, "event stream unavailable");
+        }
         if (!request->requested_snapshot())
             return grpc::Status(grpc::StatusCode::INVALID_ARGUMENT, "snapshot required");
         cme::runtime::v1::RuntimeEventEnvelope snapshot;
         snapshot.set_contract_version("1.0");
-        snapshot.set_stream_sequence(subscriptionCount);
-        snapshot.set_event_id("snapshot-" + std::to_string(subscriptionCount));
+        snapshot.set_stream_sequence(subscription);
+        snapshot.set_event_id("snapshot-" + std::to_string(subscription));
         snapshot.set_event_type(cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT);
         snapshot.mutable_snapshot()->mutable_runtime_status()->set_runtime_id("fake-runtime");
         if (!writer->Write(snapshot))
@@ -102,6 +120,8 @@ public:
     QString eventId;
     std::atomic_int subscriptionCount{0};
     std::atomic_int freshSnapshotCount{0};
+    std::atomic_int eventFailuresRemaining{0};
+    bool failLogSubscription = false;
 };
 
 class FakeQuery final : public cme::runtime::v1::RuntimeQuery::Service
@@ -203,6 +223,11 @@ private slots:
     void normalizesDiagnosticCodes();
     void mapsDiscoveryLifecycleEvents();
     void unifiedStreamDeliversSnapshotAndCancels();
+    void logsUnaryGrpcFailureThroughCentralSink();
+    void logsFallbackForEmptyGrpcStatusMessage();
+    void logsRuntimeLogStreamFailure();
+    void logsRuntimeEventStreamFailureAndReconnects();
+    void excludesIntentionalStreamCancellation();
 };
 
 void RuntimeClientTests::unifiedStreamDeliversSnapshotAndCancels()
@@ -233,6 +258,127 @@ void RuntimeClientTests::unifiedStreamDeliversSnapshotAndCancels()
     QCOMPARE(server.events.subscriptionCount.load(), 2);
     client.stopRuntimeEventSubscription();
     QVERIFY(server.events.subscriptionCount.load() >= 1);
+}
+
+void RuntimeClientTests::logsUnaryGrpcFailureThroughCentralSink()
+{
+    FakeServer server;
+    QVERIFY(server.server != nullptr);
+    server.control.failRuntimeStatus = true;
+    server.control.runtimeStatusError = QStringLiteral("runtime unavailable");
+
+    QList<LogRecord> records;
+    const auto sink = log_add_sink([&records](const LogRecord &record) { records.append(record); });
+    cme::editor::RuntimeClient client(server.address());
+    cme::runtime::v1::RuntimeStatusResponse response;
+    QString error;
+    QVERIFY(!client.runtimeStatus(&response, &error));
+    log_remove_sink(sink);
+
+    QCOMPARE(records.size(), 1);
+    QCOMPARE(QString::fromStdString(records.first().level), QStringLiteral("error"));
+    QCOMPARE(QString::fromStdString(records.first().source), QStringLiteral("editor"));
+    QCOMPARE(QString::fromStdString(records.first().code), QStringLiteral("GRPC_14"));
+    QVERIFY(QString::fromStdString(records.first().context).contains(QStringLiteral("RuntimeControl.GetRuntimeStatus")));
+    QCOMPARE(QString::fromStdString(records.first().message), QStringLiteral("runtime unavailable"));
+    QVERIFY(error.contains(QStringLiteral("Runtime RPC failed (14)")));
+}
+
+void RuntimeClientTests::logsFallbackForEmptyGrpcStatusMessage()
+{
+    FakeServer server;
+    QVERIFY(server.server != nullptr);
+    server.control.failRuntimeStatus = true;
+    server.control.runtimeStatusError = QStringLiteral("   ");
+
+    QList<LogRecord> records;
+    const auto sink = log_add_sink([&records](const LogRecord &record) { records.append(record); });
+    cme::editor::RuntimeClient client(server.address());
+    cme::runtime::v1::RuntimeStatusResponse response;
+    QString error;
+    QVERIFY(!client.runtimeStatus(&response, &error));
+    log_remove_sink(sink);
+
+    QCOMPARE(records.size(), 1);
+    QCOMPARE(QString::fromStdString(records.first().message), QStringLiteral("gRPC request failed"));
+    QVERIFY(error.contains(QStringLiteral("gRPC request failed")));
+}
+
+void RuntimeClientTests::logsRuntimeLogStreamFailure()
+{
+    FakeServer server;
+    QVERIFY(server.server != nullptr);
+    server.events.failLogSubscription = true;
+
+    QList<LogRecord> records;
+    const auto sink = log_add_sink([&records](const LogRecord &record) { records.append(record); });
+    cme::editor::RuntimeClient client(server.address());
+    QString error;
+    QVERIFY(client.subscribeRuntimeLogs([](const LogRecord &) {}, &error));
+    QTRY_COMPARE_WITH_TIMEOUT(records.size(), 1, 2000);
+    client.stopRuntimeLogSubscription();
+    log_remove_sink(sink);
+
+    QCOMPARE(QString::fromStdString(records.first().code), QStringLiteral("GRPC_14"));
+    QVERIFY(QString::fromStdString(records.first().context).contains(
+        QStringLiteral("RuntimeEvents.SubscribeRuntimeLogs")));
+    QCOMPARE(QString::fromStdString(records.first().message), QStringLiteral("log stream unavailable"));
+}
+
+void RuntimeClientTests::logsRuntimeEventStreamFailureAndReconnects()
+{
+    FakeServer server;
+    QVERIFY(server.server != nullptr);
+    server.events.eventFailuresRemaining = 2;
+
+    QList<LogRecord> records;
+    const auto sink = log_add_sink([&records](const LogRecord &record) { records.append(record); });
+    cme::editor::RuntimeClient client(server.address());
+    QMutex mutex;
+    QWaitCondition received;
+    int snapshots = 0;
+    QString error;
+    QVERIFY(client.subscribeRuntimeEvents([&](const cme::runtime::v1::RuntimeEventEnvelope &event) {
+        if (event.event_type() == cme::runtime::v1::RUNTIME_EVENT_TYPE_SNAPSHOT) {
+            QMutexLocker lock(&mutex);
+            ++snapshots;
+            received.wakeAll();
+        }
+    }, &error));
+    QTRY_COMPARE_WITH_TIMEOUT(records.size(), 2, 4000);
+    {
+        QMutexLocker lock(&mutex);
+        QVERIFY(received.wait(&mutex, 4000) && snapshots >= 1);
+    }
+    client.stopRuntimeEventSubscription();
+    log_remove_sink(sink);
+
+    QCOMPARE(QString::fromStdString(records.at(0).code), QStringLiteral("GRPC_14"));
+    QCOMPARE(QString::fromStdString(records.at(1).code), QStringLiteral("GRPC_14"));
+    QVERIFY(QString::fromStdString(records.first().context).contains(
+        QStringLiteral("RuntimeEvents.SubscribeRuntimeEvents")));
+    QCOMPARE(QString::fromStdString(records.first().message), QStringLiteral("event stream unavailable"));
+    QVERIFY(server.events.subscriptionCount.load() >= 2);
+    QTRY_COMPARE_WITH_TIMEOUT(records.size(), 2, 4000);
+}
+
+void RuntimeClientTests::excludesIntentionalStreamCancellation()
+{
+    FakeServer server;
+    QVERIFY(server.server != nullptr);
+
+    QList<LogRecord> records;
+    const auto sink = log_add_sink([&records](const LogRecord &record) { records.append(record); });
+    {
+        cme::editor::RuntimeClient client(server.address());
+        QString error;
+        QVERIFY(client.subscribeRuntimeEvents([](const cme::runtime::v1::RuntimeEventEnvelope &) {}, &error));
+        QTest::qWait(100);
+        client.stopRuntimeEventSubscription();
+    }
+    log_remove_sink(sink);
+
+    QCOMPARE(records.size(), 0);
 }
 
 void RuntimeClientTests::mapsDiscoveryLifecycleEvents()
